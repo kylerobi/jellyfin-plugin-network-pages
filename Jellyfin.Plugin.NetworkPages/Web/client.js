@@ -708,7 +708,9 @@
     }
 
     function mark(a) {
+        // The section keeps this name, so Tabs and Menus knows it again when the heading changes.
         a.setAttribute('data-menu-section', 'Networks');
+        a.setAttribute('data-menu-title', info.menuTitle);
         if (!info.menuNested) return;
         a.setAttribute('data-menu-nested', info.menuTitle);
         a.setAttribute('data-menu-icon', 'subscriptions');

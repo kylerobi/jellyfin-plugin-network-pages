@@ -238,31 +238,27 @@
             <div class="npc-tab" data-tab="menu">
                 <section class="npc-card">
                 <h2>Left menu</h2>
-                <div id="npcMenuThere" hidden>
-                    <div class="fieldDescription">The name and the number of networks are edited in Tabs and Menus, together with the rest of the left menu. Which networks come first is set on the Networks tab here.</div>
-                    <div class="npc-buttons"><a is="emby-linkbutton" class="raised emby-button npc-round npc-green" href="#/configurationpage?name=Tabs%20and%20Menus&amp;section=networks"><span>Edit the left menu in Tabs and Menus</span></a></div>
-                </div>
-                <div id="npcMenuHere">
                 <label class="checkboxContainer">
                     <input is="emby-checkbox" type="checkbox" id="ShowInMenu" />
                     <span>Show networks in the left menu</span>
                 </label>
                 <div id="npcMenuMore">
                 <div class="inputContainer">
-                    <input is="emby-input" type="text" id="MenuTitle" label="Name" maxlength="40" />
+                    <input is="emby-input" type="text" id="MenuTitle" label="Heading" maxlength="40" />
                 </div>
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="MenuCount" label="How many networks to list" min="0" max="50" />
                     <div class="fieldDescription">The first ones from the Networks tab, below All Networks.</div>
                 </div>
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="MenuNested" />
+                    <span>Put the networks under one entry</span>
+                </label>
+                <div class="fieldDescription">The entry opens and closes to show them. Off: they are listed below the heading.</div>
+                <div id="npcPlace" style="margin-top:1.5em" hidden>
+                    <div class="fieldDescription">Where the networks are in the menu, and the order of the entries, are set in Tabs and Menus.</div>
+                    <div class="npc-buttons"><a is="emby-linkbutton" class="raised emby-button npc-round" href="#/configurationpage?name=Tabs%20and%20Menus&amp;section=left"><span>Arrange the left menu</span></a></div>
                 </div>
-                </div>
-                <div id="npcNested">
-                    <label class="checkboxContainer">
-                        <input is="emby-checkbox" type="checkbox" id="MenuNested" />
-                        <span>Put the networks under one item</span>
-                    </label>
-                    <div class="fieldDescription">The item opens and closes to show them. Off: they are listed below a heading.</div>
                 </div>
                 </section>
             </div>
@@ -329,7 +325,7 @@
             var TEXTS = ['StreamingApiKey', 'SeerrUrl', 'SeerrApiKey', 'Country', 'Look', 'Cards', 'MenuTitle', 'SeerrSourcePluginId'];
             var NUMBERS = { StreamingMonthlyLimit: 1000, MenuCount: 5, MinShows: 3 };
             var ROWS = { featured: 'Featured', 'new': 'New', popular: 'Popular', library: 'In your library' };
-            var config = null, state = null, nets = [], rows = [], ownOrder = false, others = false, menuThere = false, nestedThere = false;
+            var config = null, state = null, nets = [], rows = [], ownOrder = false, others = false;
 
             function $(id) { return page.querySelector('#' + id); }
 
@@ -462,24 +458,17 @@
             function sync() {
                 $('npcSeerrOwn').hidden = !!$('SeerrSourcePluginId').value;
                 $('npcMenuMore').hidden = !$('ShowInMenu').checked;
-                $('npcNested').hidden = nestedThere || !$('ShowInMenu').checked;
                 $('npcRequests').hidden = !$('ShowMissing').checked;
             }
 
-            // Tabs and Menus edits the left menu when it's running and new enough to have a part for it. Its versions
-            // before that, and any failure, leave the settings here.
-            function findMenuEditor() {
+            // Tabs and Menus arranges the left menu from version 2.1 (2.0 is Custom Tabs, with the same id).
+            function findTabsAndMenus() {
                 return ApiClient.getJSON(ApiClient.getUrl('Plugins')).then(function (plugins) {
-                    var there = plugins.some(function (p) { return p.Id.replace(/-/g, '').toLowerCase() === 'fbacd0b6fd464a05b0a42045d6a135b0' && p.Status === 'Active'; });
-                    if (!there) return '';
-                    return fetch(ApiClient.getUrl('web/ConfigurationPage', { name: 'Tabs and Menus' })).then(function (r) { return r.ok ? r.text() : ''; });
-                }).catch(function () { return ''; }).then(function (html) {
-                    menuThere = html.indexOf('id="networkPagesMenu"') >= 0;
-                    $('npcMenuThere').hidden = !menuThere;
-                    $('npcMenuHere').hidden = menuThere;
-                    // Its first version with the other options doesn't have this one.
-                    nestedThere = menuThere && html.indexOf('id="chkNetworksNested"') >= 0;
-                });
+                    return plugins.some(function (p) {
+                        var v = String(p.Version).split('.');
+                        return p.Id.replace(/-/g, '').toLowerCase() === 'fbacd0b6fd464a05b0a42045d6a135b0' && p.Status === 'Active' && (v[0] > 2 || v[0] === '2' && v[1] >= 1);
+                    });
+                }).catch(function () { return false; }).then(function (there) { $('npcPlace').hidden = !there; });
             }
 
             function setDirty(on) { $('npcDirty').hidden = !on; }
@@ -506,7 +495,7 @@
 
             function load() {
                 Dashboard.showLoadingMsg();
-                return Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getJSON(ApiClient.getUrl('NetworkPages/Admin/State')), findMenuEditor()]).then(function (both) {
+                return Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getJSON(ApiClient.getUrl('NetworkPages/Admin/State')), findTabsAndMenus()]).then(function (both) {
                     config = both[0];
                     state = both[1];
                     var source = $('SeerrSourcePluginId');
@@ -582,11 +571,7 @@
                 if (!rows.some(function (r) { return r.on; })) { openTab('pages'); Dashboard.alert('Choose at least one row for the pages.'); return false; }
                 if (!/^[a-z]{2}$/i.test($('Country').value.trim())) { openTab('sources'); Dashboard.alert('The country is two letters, such as US.'); return false; }
                 Dashboard.showLoadingMsg();
-                var wanted = read();
-                // Tabs and Menus may have changed the left menu since this page was opened.
-                (menuThere ? ApiClient.getPluginConfiguration(pluginId).then(function (now) {
-                    ['ShowInMenu', 'MenuTitle', 'MenuCount'].concat(nestedThere ? 'MenuNested' : []).forEach(function (k) { wanted[k] = now[k]; });
-                }) : Promise.resolve()).then(function () { return ApiClient.updatePluginConfiguration(pluginId, wanted); }).then(function (r) {
+                ApiClient.updatePluginConfiguration(pluginId, read()).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);
                     return load();
                 }, function () { Dashboard.hideLoadingMsg(); Dashboard.alert('The settings couldn\'t be saved.'); });
