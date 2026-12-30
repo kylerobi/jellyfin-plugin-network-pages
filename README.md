@@ -22,6 +22,8 @@ A Jellyfin plugin that gives each TV network and streaming platform its own page
 
 Without either, the pages show titles from your library only.
 
+**Tabs and Menus:** Network Pages is meant to run together with [Tabs and Menus](https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus), which gives the networks their own section in the side menu and keeps this plugin's settings under one item in the Dashboard's menu. If that plugin is missing, the settings page offers to install it; if you still have Custom Tabs, it offers to replace it and keeps your tabs and settings. Network Pages works without it too.
+
 ## Install
 
 1. In Jellyfin, open **Dashboard → Plugins → Manage Repositories** and add `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json`.
