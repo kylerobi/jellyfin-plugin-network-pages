@@ -595,8 +595,11 @@
             var place = a.querySelector('.MuiListItemIcon-root') || a.firstElementChild;
             if (place) place.replaceChildren(entry.picture ? entry.picture() : gridIcon());
             a.addEventListener('click', function () {
-                // The menu closes as it does for Jellyfin's own entries.
-                setTimeout(function () { var shade = box.querySelector('.MuiBackdrop-root'); if (shade) shade.click(); }, 0);
+                // Jellyfin closes its menu on any click in it. Closing it again would open it, so this only helps a menu that stayed.
+                setTimeout(function () {
+                    var shade = box.isConnected && getComputedStyle(box).visibility !== 'hidden' && box.querySelector('.MuiBackdrop-root');
+                    if (shade && getComputedStyle(shade).opacity !== '0') shade.click();
+                }, 500);
             });
             ul.appendChild(li);
         });
