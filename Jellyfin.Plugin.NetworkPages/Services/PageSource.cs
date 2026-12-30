@@ -1,0 +1,293 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Jellyfin.Plugin.NetworkPages.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace Jellyfin.Plugin.NetworkPages.Services;
+
+/// <summary>
+/// The new, featured and popular titles of each network, the same for everyone. Kept on disk, so a page opens at once: an old
+/// answer is shown while a newer one is fetched, and stays when a service can't be reached.
+/// </summary>
+public class PageSource
+{
+    private const int RowLength = 24;
+
+    /// <summary>Requests one network costs each time it is refreshed from the Streaming Availability API.</summary>
+    private const int RequestsPerRefresh = 3;
+
+    private static readonly TimeSpan Retry = TimeSpan.FromMinutes(10);
+
+    /// <summary>Longer when the Streaming Availability API answered and only something else failed, to spare its monthly requests.</summary>
+    private static readonly TimeSpan RetryAfterStreaming = TimeSpan.FromHours(6);
+
+    private readonly SeerrClient _seerr;
+    private readonly StreamingApi _streaming;
+    private readonly NetworkList _networks;
+    private readonly ILogger<PageSource> _logger;
+    private readonly ConcurrentDictionary<string, Lazy<Task<PageRows>>> _running = new();
+    private readonly ConcurrentDictionary<string, PageRows> _pages = new();
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _retryAt = new();
+
+    public PageSource(SeerrClient seerr, StreamingApi streaming, NetworkList networks, ILogger<PageSource> logger)
+    {
+        _seerr = seerr;
+        _streaming = streaming;
+        _networks = networks;
+        _logger = logger;
+    }
+
+    public static string Folder => Path.Combine(Path.GetDirectoryName(Plugin.Instance!.ConfigurationFilePath)!, "NetworkPages");
+
+    private static string CacheFolder => Path.Combine(Folder, "cache");
+
+    public static string Country(PluginConfiguration config)
+        => config.Country?.Trim() is { Length: 2 } c && c.All(char.IsAsciiLetter) ? c.ToUpperInvariant() : "US";
+
+    /// <summary>First of one, first of the other, second of one, and so on.</summary>
+    public static List<Title> InTurn(IEnumerable<Title> one, IEnumerable<Title> other)
+    {
+        var a = one.ToList();
+        var b = other.ToList();
+        var mixed = new List<Title>();
+        for (var i = 0; i < Math.Max(a.Count, b.Count); i++)
+        {
+            if (i < a.Count)
+            {
+                mixed.Add(a[i]);
+            }
+
+            if (i < b.Count)
+            {
+                mixed.Add(b[i]);
+            }
+        }
+
+        return mixed;
+    }
+
+    /// <summary>
+    /// How long rows from the Streaming Availability API are kept: a day, or longer when that many networks would use up the plan.
+    /// </summary>
+    public static TimeSpan StreamingLifetime(PluginConfiguration config, int streamingNetworks)
+    {
+        var limit = config.StreamingMonthlyLimit;
+        return TimeSpan.FromDays(limit <= 0 ? 1 : Math.Max(1, Math.Ceiling(streamingNetworks * RequestsPerRefresh * 31 / (limit * 0.95))));
+    }
+
+    /// <summary>A network's rows. Waits only when there is nothing to show yet.</summary>
+    public async Task<PageRows> GetAsync(Network network, int streamingNetworks, PluginConfiguration config, CancellationToken ct)
+    {
+        var streaming = network.Service is not null && StreamingApi.IsSet(config);
+        var seerr = _seerr.IsSet(config);
+        if (!streaming && !seerr)
+        {
+            return new PageRows();
+        }
+
+        var key = $"{network.Key}|{Country(config)}|{(streaming ? "s" : string.Empty)}{(seerr ? "t" : string.Empty)}";
+        var known = _pages.GetValueOrDefault(key) ?? Load(key);
+        var lifetime = streaming ? StreamingLifetime(config, streamingNetworks) : TimeSpan.FromHours(12);
+        var failedLately = _retryAt.TryGetValue(key, out var at) && DateTimeOffset.UtcNow < at;
+        if (known is not null && (failedLately || DateTimeOffset.UtcNow - known.At < lifetime))
+        {
+            return known;
+        }
+
+        if (failedLately)
+        {
+            return new PageRows();
+        }
+
+        // One fetch per network at a time, however many people open the page. It isn't tied to any one of them.
+        var fetch = _running.GetOrAdd(key, _ => new Lazy<Task<PageRows>>(() => Task.Run(() => FetchAsync(key, network, streaming, seerr, known, config)))).Value;
+        return known ?? await fetch.WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Forgets every stored page, so each is fetched again when it is next opened.</summary>
+    public void Clear()
+    {
+        _pages.Clear();
+        _retryAt.Clear();
+        if (Directory.Exists(CacheFolder))
+        {
+            foreach (var file in Directory.EnumerateFiles(CacheFolder, "*.json"))
+            {
+                File.Delete(file);
+            }
+        }
+    }
+
+    private async Task<PageRows> FetchAsync(string key, Network network, bool streaming, bool seerr, PageRows? known, PluginConfiguration config)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            var rows = new PageRows { At = DateTimeOffset.UtcNow };
+            var problems = new List<string>();
+            if (streaming)
+            {
+                await Try(async () => (rows.New, rows.NewSource) = (await _streaming.NewAsync(config, network.Service!, limit.Token).ConfigureAwait(false), "streaming")).ConfigureAwait(false);
+                await Try(async () => (rows.Popular, rows.PopularSource) = (await _streaming.TopAsync(config, network.Service!, limit.Token).ConfigureAwait(false), "streaming")).ConfigureAwait(false);
+            }
+
+            if (seerr && (rows.New.Count == 0 || rows.Popular.Count == 0))
+            {
+                await Try(() => AddFromSeerrAsync(rows, network, config, limit.Token)).ConfigureAwait(false);
+            }
+
+            if (problems.Count > 0)
+            {
+                var usedStreaming = rows.NewSource == "streaming" || rows.PopularSource == "streaming";
+                _retryAt[key] = DateTimeOffset.UtcNow + (usedStreaming ? RetryAfterStreaming : Retry);
+                // Not a finished page: fetched again once the wait is over.
+                rows.At = default;
+                _logger.LogWarning("Network Pages couldn't read everything for {Network}: {Problems}", network.Name, string.Join(" ", problems.Distinct()));
+                if (known is not null)
+                {
+                    // Yesterday's rows are better than a half-empty page.
+                    rows.New = rows.New.Count > 0 ? rows.New : known.New;
+                    rows.Popular = rows.Popular.Count > 0 ? rows.Popular : known.Popular;
+                    (rows.NewSource, rows.PopularSource) = (rows.NewSource == "none" ? known.NewSource : rows.NewSource, rows.PopularSource == "none" ? known.PopularSource : rows.PopularSource);
+                }
+            }
+
+            rows.New = rows.New.Where(t => t.Poster is not null).Take(RowLength).ToList();
+            rows.Popular = rows.Popular.Where(t => t.Poster is not null).Take(RowLength).ToList();
+            rows.Featured = Featured(rows);
+            _pages[key] = rows;
+            if (problems.Count == 0)
+            {
+                _retryAt.TryRemove(key, out _);
+                Save(key, rows);
+            }
+
+            return rows;
+
+            async Task Try(Func<Task> step)
+            {
+                try
+                {
+                    await step().ConfigureAwait(false);
+                }
+                catch (ReadableException ex)
+                {
+                    problems.Add(ex.Message);
+                }
+                catch (OperationCanceledException)
+                {
+                    problems.Add("It took too long.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _retryAt[key] = DateTimeOffset.UtcNow + Retry;
+            _logger.LogError(ex, "Network Pages couldn't put the page of {Network} together", network.Name);
+            return known ?? new PageRows();
+        }
+        finally
+        {
+            _running.TryRemove(key, out _);
+        }
+    }
+
+    /// <summary>Fills the rows that are still empty with TMDB's release dates and popularity.</summary>
+    private async Task AddFromSeerrAsync(PageRows rows, Network network, PluginConfiguration config, CancellationToken ct)
+    {
+        var country = Country(config);
+        var provider = await _seerr.ProviderAsync(config, country, network.Names, ct).ConfigureAwait(false);
+        var tmdb = network.TmdbNetwork;
+        if (provider is null && tmdb is null)
+        {
+            foreach (var show in _networks.SampleShows(network))
+            {
+                tmdb = await _seerr.NetworkOfShowAsync(config, show, network.Names, ct).ConfigureAwait(false);
+                if (tmdb is not null)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (provider is null && tmdb is null)
+        {
+            return;
+        }
+
+        // A TV network only has shows; a streaming service has both.
+        async Task<List<Title>> Both(DateOnly? from)
+        {
+            var shows = await _seerr.DiscoverAsync(config, "tv", provider, tmdb, country, from, ct).ConfigureAwait(false);
+            var movies = provider is null ? new List<Title>() : await _seerr.DiscoverAsync(config, "movie", provider, null, country, from, ct).ConfigureAwait(false);
+            return InTurn(shows, movies);
+        }
+
+        if (rows.Popular.Count == 0)
+        {
+            rows.Popular = await Both(null).ConfigureAwait(false);
+            rows.PopularSource = "tmdb";
+        }
+
+        if (rows.New.Count == 0)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var recent = await Both(today.AddDays(-90)).ConfigureAwait(false);
+            if (recent.Count < 10)
+            {
+                recent = await Both(today.AddDays(-540)).ConfigureAwait(false);
+            }
+
+            // The best known of the recent ones, then the newest of those first.
+            rows.New = recent.Take(RowLength).OrderByDescending(t => t.Date, StringComparer.Ordinal).ToList();
+            rows.NewSource = "tmdb";
+        }
+    }
+
+    /// <summary>
+    /// No platform publishes what it puts on its front page, so these are its biggest current titles: popular ones from the
+    /// last two years first, then the rest.
+    /// </summary>
+    private static List<Title> Featured(PageRows rows)
+    {
+        var recent = DateTime.UtcNow.Year - 1;
+        var withPicture = rows.Popular.Concat(rows.New).Where(t => t.Backdrop is not null).DistinctBy(t => (t.Type, t.Id)).ToList();
+        return withPicture.Where(t => t.Year >= recent).Concat(withPicture.Where(t => !(t.Year >= recent))).Take(6).ToList();
+    }
+
+    private static string FileFor(string key)
+        => Path.Combine(CacheFolder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..24] + ".json");
+
+    private PageRows? Load(string key)
+    {
+        try
+        {
+            var file = FileFor(key);
+            if (File.Exists(file) && JsonSerializer.Deserialize<PageRows>(File.ReadAllText(file)) is { } rows)
+            {
+                return _pages.GetOrAdd(key, rows);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _logger.LogDebug(ex, "Couldn't read a stored network page");
+        }
+
+        return null;
+    }
+
+    private void Save(string key, PageRows rows)
+    {
+        try
+        {
+            Directory.CreateDirectory(CacheFolder);
+            PrivateFile.Write(FileFor(key), JsonSerializer.Serialize(rows));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "Couldn't store a network page");
+        }
+    }
+}

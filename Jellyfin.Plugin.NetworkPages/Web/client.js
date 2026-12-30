@@ -1,0 +1,700 @@
+/*
+ * Network Pages: a page for each TV network and streaming platform, one with all of them, and links in the side menu.
+ *
+ * The pages live at Jellyfin's own list address with a "network" added (#/list?studioId=...&network=netflix). Jellyfin opens
+ * its list there, this script hides that and draws the page on top, so the back button and the header keep working, and
+ * without this script the link still opens Jellyfin's plain list.
+ *
+ * Names and descriptions from outside only ever go in with textContent.
+ */
+(function () {
+    'use strict';
+    if (window.__networkPages) return;
+    window.__networkPages = true;
+
+    var me = document.currentScript || document.querySelector('script[data-network-pages]');
+    var src = me && me.src ? me.src : '';
+    var at = src.indexOf('/NetworkPages/Assets/');
+    var base = at >= 0 ? src.substring(0, at) : '';
+    var version = (src.split('?v=')[1] || '');
+
+    var info = null;        // answer of NetworkPages/Networks
+    var userId = '';        // whose answer that is
+    var root = null;        // the page
+    var shown = '';         // what the page shows now
+    var slideTimer = 0;
+    var dialog = null;
+
+    var ICONS = {
+        left: 'M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z',
+        right: 'M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z',
+        check: 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z',
+        plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z',
+        clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z',
+        close: 'M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z',
+        play: 'M8 5v14l11-7z',
+        grid: 'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'
+    };
+    var STATES = { pending: 'Waiting for approval', processing: 'Requested', partial: 'Partly available', available: 'Available', blocked: 'Can\'t be requested' };
+
+    // ---- Small helpers ----
+
+    function h(tag, props) {
+        var e = document.createElement(tag);
+        Object.keys(props || {}).forEach(function (k) {
+            var v = props[k];
+            if (v === null || v === undefined || v === false) return;
+            if (k === 'text') e.textContent = v;
+            else if (k === 'on') Object.keys(v).forEach(function (n) { e.addEventListener(n, v[n]); });
+            else e.setAttribute(k, v === true ? '' : v);
+        });
+        for (var i = 2; i < arguments.length; i++) {
+            [].concat(arguments[i]).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+        }
+        return e;
+    }
+
+    function icon(name) {
+        var ns = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('class', 'np-icon');
+        svg.setAttribute('aria-hidden', 'true');
+        var path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', ICONS[name]);
+        svg.appendChild(path);
+        return svg;
+    }
+
+    function api() {
+        var a = window.ApiClient;
+        try { return a && a.accessToken() && a.getCurrentUserId() ? a : null; } catch (e) { return null; }
+    }
+
+    function call(path, body) {
+        var a = api();
+        if (!a) return Promise.reject(new Error('Not signed in.'));
+        return fetch(base + '/' + path, {
+            method: body ? 'POST' : 'GET',
+            cache: 'no-store',
+            headers: Object.assign({ Authorization: 'MediaBrowser Token="' + encodeURIComponent(a.accessToken()) + '"' }, body ? { 'Content-Type': 'application/json' } : {}),
+            body: body ? JSON.stringify(body) : undefined
+        }).then(function (r) {
+            return r.text().then(function (text) {
+                var data = null;
+                try { data = text ? JSON.parse(text) : null; } catch (e) { /* not JSON */ }
+                if (!r.ok) throw new Error(data && data.message || 'Something went wrong. Try again in a moment.');
+                return data;
+            });
+        });
+    }
+
+    function items(query) {
+        var a = api();
+        if (!a) return Promise.resolve({ Items: [], TotalRecordCount: 0 });
+        return a.getItems(a.getCurrentUserId(), Object.assign({ Recursive: true, EnableTotalRecordCount: true, EnableImageTypes: 'Primary,Backdrop' }, query));
+    }
+
+    // Text that can be read on a colour: black on light ones, white on dark ones.
+    function textOn(colour) {
+        var n = parseInt(colour.slice(1), 16);
+        var part = [n >> 16, (n >> 8) & 255, n & 255].map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+        return 0.2126 * part[0] + 0.7152 * part[1] + 0.0722 * part[2] > 0.36 ? '#111' : '#fff';
+    }
+
+    function paint(e, colour) {
+        e.style.setProperty('--np-c', colour);
+        e.style.setProperty('--np-on', textOn(colour));
+    }
+
+    function logoUrl(network) {
+        return /^(Items|NetworkPages)\//.test(network.logo || '') ? base + '/' + network.logo : network.logo;
+    }
+
+    // A small picture for the menu and the switcher: the logo, or a tile with the network's first letters.
+    function letters(network) {
+        var words = network.name.replace(/[^\p{L}\p{N}+ ]/gu, '').trim().split(/\s+/);
+        var short = network.name.length <= 4 ? network.name : words.length > 1 ? words[0][0] + words[1][0] : words[0].slice(0, 1);
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 40"><rect width="68" height="40" fill="' + network.colour + '"/><text x="34" y="28" text-anchor="middle" font-family="sans-serif" font-weight="700" font-size="'
+            + (short.length > 3 ? 20 : 23) + '" fill="' + textOn(network.colour) + '">' + short.toUpperCase().replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</text></svg>';
+        return 'data:image/svg+xml,' + encodeURIComponent(svg);
+    }
+
+    function smallPicture(network, cls) {
+        var img = h('img', { 'class': cls, alt: '', src: logoUrl(network) || letters(network) });
+        img.addEventListener('error', function () { if (img.src.indexOf('data:') !== 0) img.src = letters(network); });
+        return img;
+    }
+
+    // ---- Addresses ----
+
+    function server() { var a = api(); return a ? a.serverId() : ''; }
+
+    function networkHref(network) {
+        return '#/list?' + (network.studioIds.length ? 'studioId=' + network.studioIds[0] : 'type=nextup') + '&serverId=' + server() + '&network=' + encodeURIComponent(network.key);
+    }
+
+    function allHref() { return '#/list?type=nextup&serverId=' + server() + '&networks=all'; }
+
+    function detailsHref(id) { return '#/details?id=' + id + '&serverId=' + server(); }
+
+    // "" (not ours), "*" (all networks) or a network's short name.
+    function wanted() {
+        var hash = location.hash;
+        var q = hash.indexOf('?');
+        if (q < 0 || !/^#!?\/?list(\.html)?$/.test(hash.slice(0, q))) return '';
+        var params = new URLSearchParams(hash.slice(q + 1));
+        return params.get('networks') === 'all' ? '*' : params.get('network') || '';
+    }
+
+    // ---- Cards ----
+
+    function picture(sources, name) {
+        var pic = h('span', { 'class': 'np-pic' });
+        sources = sources.filter(Boolean);
+        function none() { pic.insertBefore(h('span', { 'class': 'np-noart', text: name, 'aria-hidden': 'true' }), pic.firstChild); }
+        if (!sources.length) { none(); return pic; }
+        var i = 0;
+        var img = h('img', { alt: '', loading: 'lazy', decoding: 'async', src: sources[0] });
+        img.addEventListener('error', function () {
+            if (++i < sources.length) img.src = sources[i];
+            else { img.remove(); none(); }
+        });
+        pic.appendChild(img);
+        return pic;
+    }
+
+    function localImage(id, kind, width) { return base + '/Items/' + id + '/Images/' + kind + '?maxWidth=' + width + '&quality=90'; }
+
+    function kindName(type) { return type === 'tv' ? 'Show' : 'Movie'; }
+
+    // How long ago the platform added it.
+    function when(date) {
+        if (!date) return '';
+        var p = date.split('-').map(Number);
+        var now = new Date();
+        var days = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(p[0], p[1] - 1, p[2])) / 864e5);
+        if (!(days >= 0)) return '';
+        return days === 0 ? 'Today' : days === 1 ? 'Yesterday' : days < 14 ? days + ' days ago' : new Date(p[0], p[1] - 1, p[2]).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: p[0] === now.getFullYear() ? undefined : 'numeric' });
+    }
+
+    function markFor(title) {
+        var name = title.itemId || title.state === 'available' ? 'check' : title.state ? 'clock' : 'plus';
+        return h('span', { 'class': 'np-mark' + (title.itemId ? ' np-have' : ''), title: title.itemId ? 'In your library' : STATES[title.state] || 'Not in your library' }, icon(name));
+    }
+
+    function titleCard(title, page, showDate) {
+        var wide = info.cards === 'wide';
+        var pic = picture(wide
+            ? [title.itemId && localImage(title.itemId, 'Backdrop', 640), title.backdrop, title.poster]
+            : [title.itemId && localImage(title.itemId, 'Primary', 400), title.poster], title.name);
+        if (title.note) pic.appendChild(h('span', { 'class': 'np-badge', text: title.note }));
+        pic.appendChild(markFor(title));
+        var words = [h('span', { 'class': 'np-name', text: title.name }), h('span', { 'class': 'np-sub', text: [kindName(title.type), showDate && when(title.date) || title.year].filter(Boolean).join(' · ') })];
+        var label = title.name + ', ' + kindName(title.type).toLowerCase() + (title.year ? ', ' + title.year : '') + (title.itemId ? ', in your library' : ', ' + (STATES[title.state] || 'not in your library').toLowerCase());
+        var card = title.itemId
+            ? h('a', { 'class': 'np-card', href: detailsHref(title.itemId), 'aria-label': label }, pic, words)
+            : h('button', { 'class': 'np-card', type: 'button', 'aria-label': label, 'data-np-title': title.type + ':' + title.id, on: { click: function () { openTitle(title, page, card); } } }, pic, words);
+        return card;
+    }
+
+    function itemCard(item) {
+        var pic = picture([item.ImageTags && item.ImageTags.Primary && localImage(item.Id, 'Primary', 400) + '&tag=' + item.ImageTags.Primary], item.Name);
+        return h('a', { 'class': 'np-card', href: detailsHref(item.Id) }, pic,
+            h('span', { 'class': 'np-name', text: item.Name }), h('span', { 'class': 'np-sub', text: [item.Type === 'Series' ? 'Show' : 'Movie', item.ProductionYear].filter(Boolean).join(' · ') }));
+    }
+
+    // A title from Jellyfin in the shape of the platform's lists.
+    function fromItem(item) {
+        return { type: item.Type === 'Series' ? 'tv' : 'movie', name: item.Name, year: item.ProductionYear, overview: item.Overview || '', rating: item.CommunityRating ? Math.round(item.CommunityRating * 10) / 10 : null, itemId: item.Id };
+    }
+
+    function row(heading, cards) {
+        if (!cards.length) return null;
+        var strip = h('div', { 'class': 'np-strip' }, cards);
+        function move(way) { strip.scrollBy({ left: way * strip.clientWidth * 0.85 * (getComputedStyle(strip).direction === 'rtl' ? -1 : 1), behavior: 'smooth' }); }
+        var back = h('button', { 'class': 'np-arrow', type: 'button', 'aria-label': 'Earlier in ' + heading, disabled: true, on: { click: function () { move(-1); } } }, icon('left'));
+        var on = h('button', { 'class': 'np-arrow', type: 'button', 'aria-label': 'More in ' + heading, on: { click: function () { move(1); } } }, icon('right'));
+        function update() {
+            var x = Math.abs(strip.scrollLeft);
+            back.disabled = x < 4;
+            on.disabled = x + strip.clientWidth > strip.scrollWidth - 4;
+            back.hidden = on.hidden = back.disabled && on.disabled;
+            back.style.display = on.style.display = back.hidden ? 'none' : '';
+        }
+        strip.addEventListener('scroll', update, { passive: true });
+        if (window.ResizeObserver) new ResizeObserver(update).observe(strip);
+        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: heading }), back, on), strip);
+    }
+
+    // ---- Parts of a network's page ----
+
+    function switcher(current) {
+        var nav = h('nav', { 'class': 'np-switch', 'aria-label': 'Choose a network' },
+            h('a', { 'class': 'np-pick np-all', href: allHref(), 'aria-current': current ? null : 'page' }, icon('grid'), 'All networks'));
+        info.networks.forEach(function (n) {
+            nav.appendChild(h('a', { 'class': 'np-pick', href: networkHref(n), 'aria-current': current === n ? 'page' : null }, smallPicture(n, ''), n.name));
+        });
+        return nav;
+    }
+
+    function hero(titles, page) {
+        clearInterval(slideTimer);
+        if (!titles.length) return null;
+        var now = 0;
+        var slides = titles.map(function (t, i) {
+            var img = h('img', { alt: '', decoding: 'async' });
+            var sources = [t.itemId && localImage(t.itemId, 'Backdrop', 1920), t.backdrop].filter(Boolean);
+            var s = 0;
+            img.addEventListener('error', function () { if (++s < sources.length) img.src = sources[s]; else img.remove(); });
+            var text = t.itemId ? 'Open' : STATES[t.state] || (page.canRequest ? 'Request' : 'More about this');
+            var glyph = icon(t.itemId ? 'play' : t.state ? 'clock' : 'plus');
+            var button = t.itemId
+                ? h('a', { 'class': 'np-main', href: detailsHref(t.itemId) }, glyph, text)
+                : h('button', { 'class': 'np-main', type: 'button', 'data-np-hero': t.type + ':' + t.id, on: { click: function () { openTitle(t, page, button); } } }, glyph, h('span', { text: text }));
+            var slide = h('div', { 'class': 'np-slide' }, img, h('div', { 'class': 'np-words' },
+                h('h2', { text: t.name }),
+                h('div', { 'class': 'np-meta', text: [kindName(t.type), t.year, t.rating ? '★ ' + t.rating : ''].filter(Boolean).join(' · ') }),
+                h('p', { 'class': 'np-about', text: t.overview }), button));
+            // Only the picture that is needed next is loaded.
+            slide.load = function () { if (!img.getAttribute('src') && sources.length) img.src = sources[0]; };
+            return slide;
+        });
+        var dots = titles.length > 1 ? h('div', { 'class': 'np-dots' }, titles.map(function (t, i) {
+            return h('button', { type: 'button', 'aria-label': 'Show ' + t.name, on: { click: function () { go(i); start(); } } });
+        })) : null;
+        var box = h('section', { 'class': 'np-hero', 'aria-label': 'Featured' }, slides, dots);
+        function go(i) {
+            now = i;
+            slides.forEach(function (s, n) { s.classList.toggle('np-on', n === i); });
+            slides[i].load();
+            slides[(i + 1) % slides.length].load();
+            if (dots) Array.prototype.forEach.call(dots.children, function (d, n) { if (n === i) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); });
+        }
+        function start() {
+            clearInterval(slideTimer);
+            if (slides.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            slideTimer = setInterval(function () {
+                if (!document.hidden && !dialog && !box.matches(':hover') && !box.contains(document.activeElement)) go((now + 1) % slides.length);
+            }, 8000);
+        }
+        go(0);
+        start();
+        return box;
+    }
+
+    function library(network) {
+        if (!network.studioIds.length) return null;
+        var STEP = 48;
+        var kind = 'Series,Movie', order = 'SortName', loaded = 0, turn = 0;
+        var grid = h('div', { 'class': 'np-grid' });
+        var more = h('button', { 'class': 'np-main', type: 'button', text: 'Show more', on: { click: load } });
+        var foot = h('div', { 'class': 'np-more', hidden: true }, more);
+        var ORDERS = [['SortName', 'Name'], ['DateCreated', 'Recently added'], ['PremiereDate', 'Newest'], ['CommunityRating', 'Rating']];
+        var sort = h('select', { 'aria-label': 'Sort by', on: { change: function () { order = sort.value; restart(); } } }, ORDERS.map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+        var tabs = network.shows && network.movies ? [['Series,Movie', 'All'], ['Series', 'Shows'], ['Movie', 'Movies']].map(function (t) {
+            var tab = h('button', { 'class': 'np-tab', type: 'button', 'aria-pressed': String(t[0] === kind), text: t[1], on: { click: function () {
+                kind = t[0];
+                tabs.forEach(function (o) { o.setAttribute('aria-pressed', String(o === tab)); });
+                restart();
+            } } });
+            return tab;
+        }) : [];
+        function restart() { loaded = 0; load(); }
+        function load() {
+            var mine = ++turn;
+            more.disabled = true;
+            items({ StudioIds: network.studioIds.join('|'), IncludeItemTypes: kind, SortBy: order === 'SortName' ? order : order + ',SortName', SortOrder: order === 'SortName' ? 'Ascending' : 'Descending', StartIndex: loaded, Limit: STEP }).then(function (r) {
+                if (mine !== turn) return;
+                if (!loaded) grid.replaceChildren();
+                r.Items.forEach(function (i) { grid.appendChild(itemCard(i)); });
+                loaded += r.Items.length;
+                foot.hidden = !r.Items.length || loaded >= r.TotalRecordCount;
+                foot.style.display = foot.hidden ? 'none' : '';
+                more.disabled = false;
+            }).catch(function () {
+                if (mine !== turn) return;
+                more.disabled = false;
+                if (!loaded) grid.replaceChildren(h('div', { text: 'These titles couldn\'t be loaded. Try again in a moment.' }));
+            });
+        }
+        load();
+        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: network.name + ' in your library' }), h('div', { 'class': 'np-tools' }, tabs, sort)), grid, foot);
+    }
+
+    // Without a source for the platform's own lists, the rows are filled from the library.
+    function fillFromLibrary(network, page) {
+        if (!network.studioIds.length || (page.new.length && page.popular.length && page.featured.length)) return Promise.resolve(page);
+        function get(sort, extra) {
+            return items(Object.assign({ StudioIds: network.studioIds.join('|'), IncludeItemTypes: 'Series,Movie', SortBy: sort, SortOrder: 'Descending', Limit: 24, Fields: 'Overview', EnableTotalRecordCount: false }, extra))
+                .then(function (r) { return r.Items.map(fromItem); }, function () { return []; });
+        }
+        return Promise.all([
+            page.new.length ? page.new : get('DateCreated'),
+            page.popular.length ? page.popular : get('CommunityRating'),
+            page.featured.length ? page.featured : get('Random', { ImageTypes: 'Backdrop', Limit: 6 })
+        ]).then(function (all) {
+            if (!page.new.length) page.newSource = 'library';
+            if (!page.popular.length) page.popularSource = 'library';
+            page.new = all[0]; page.popular = all[1]; page.featured = all[2];
+            return page;
+        });
+    }
+
+    function credit(page) {
+        var used = [page.newSource, page.popularSource];
+        var parts = [];
+        if (used.indexOf('streaming') >= 0) parts.push(['Streaming data by ', h('a', { href: 'https://www.movieofthenight.com/about/api', target: '_blank', rel: 'noopener noreferrer', text: 'Streaming Availability API by Movie of the Night' }), '. ']);
+        if (used.indexOf('tmdb') >= 0) parts.push(['Titles and popularity from ', h('a', { href: 'https://www.themoviedb.org', target: '_blank', rel: 'noopener noreferrer', text: 'TMDB' }), ', streaming services from ', h('a', { href: 'https://www.justwatch.com', target: '_blank', rel: 'noopener noreferrer', text: 'JustWatch' }), '.']);
+        return parts.length ? h('footer', { 'class': 'np-source' }, [].concat.apply([], parts)) : null;
+    }
+
+    function drawNetwork(network) {
+        var body = h('div', {}, h('div', { 'class': 'np-wait', role: 'status', 'aria-label': 'Loading' }));
+        var nav = switcher(network);
+        root.replaceChildren(nav, h('h1', { 'class': 'np-hidden', text: network.name }), body);
+        // The chosen network is brought into view in the switcher.
+        var current = nav.querySelector('[aria-current]');
+        if (current) nav.scrollLeft = current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+        var mine = shown;
+        call('NetworkPages/Networks/' + encodeURIComponent(network.key)).then(function (page) { return fillFromLibrary(network, page); }).then(function (page) {
+            if (shown !== mine) return;
+            var parts = {
+                featured: function () { return hero(page.featured, page); },
+                'new': function () { return row(page.newSource === 'library' ? 'New in your library' : page.newSource === 'tmdb' ? 'New releases' : 'New on ' + network.name, page.new.map(function (t) { return titleCard(t, page, true); })); },
+                popular: function () { return row(page.popularSource === 'library' ? 'Top rated in your library' : 'Popular on ' + network.name, page.popular.map(function (t) { return titleCard(t, page); })); },
+                library: function () { return library(network); }
+            };
+            var drawn = page.order.map(function (name) { return parts[name] && parts[name](); }).filter(Boolean);
+            body.replaceChildren.apply(body, drawn.length ? drawn : [h('p', { 'class': 'np-note', text: 'There\'s nothing to show from ' + network.name + ' yet.' })]);
+            var c = credit(page);
+            if (c) body.appendChild(c);
+        }).catch(function (e) {
+            if (shown !== mine) return;
+            body.replaceChildren(h('p', { 'class': 'np-note', role: 'alert', text: e.message }));
+            var own = library(network);
+            if (own) body.appendChild(own);
+        });
+    }
+
+    function drawAll() {
+        clearInterval(slideTimer);
+        var tiles = info.networks.map(function (n) {
+            var face = h('span', { 'class': 'np-face' });
+            paint(face, n.colour);
+            face.style.color = textOn(n.colour);
+            function name() { face.replaceChildren(h('span', { text: n.name, 'aria-hidden': 'true' })); }
+            if (n.logo) {
+                var img = h('img', { alt: '', loading: 'lazy', 'class': n.logo.indexOf('Items/') === 0 ? 'np-fill' : '', src: logoUrl(n) });
+                img.addEventListener('error', name);
+                face.appendChild(img);
+            } else name();
+            var count = [n.shows && n.shows + (n.shows === 1 ? ' show' : ' shows'), n.movies && n.movies + (n.movies === 1 ? ' movie' : ' movies')].filter(Boolean).join(', ');
+            var tile = h('a', { 'class': 'np-tile', href: networkHref(n) }, face, h('span', { 'class': 'np-name', text: n.name }), h('span', { 'class': 'np-sub', text: count || 'Nothing in your library yet' }));
+            tile.words = n.name.toLowerCase();
+            return tile;
+        });
+        var none = h('p', { 'class': 'np-note', text: tiles.length ? 'No network has that name.' : 'No networks yet. They appear once your library has shows from them.' });
+        none.style.display = tiles.length ? 'none' : '';
+        var find = h('input', { 'class': 'np-find', type: 'search', placeholder: 'Find a network', 'aria-label': 'Find a network', on: { input: function () {
+            var text = find.value.trim().toLowerCase(), left = 0;
+            tiles.forEach(function (t) { var yes = t.words.indexOf(text) >= 0; t.style.display = yes ? '' : 'none'; if (yes) left++; });
+            none.style.display = left ? 'none' : '';
+        } } });
+        root.replaceChildren(h('div', { 'class': 'np-head' }, h('h1', { 'class': 'np-title', style: 'padding:0;flex:1 1 auto', text: info.menuTitle }), tiles.length > 8 ? find : null), h('div', { 'class': 'np-tiles' }, tiles), none);
+    }
+
+    // ---- A title that isn't in the library ----
+
+    function setState(title, state, page) {
+        var id = title.type + ':' + title.id;
+        [page.featured, page.new, page.popular].forEach(function (list) { list.forEach(function (t) { if (t.type === title.type && t.id === title.id) t.state = state; }); });
+        Array.prototype.forEach.call(root.querySelectorAll('[data-np-title="' + id + '"] .np-mark'), function (m) { m.replaceWith(markFor({ state: state })); });
+        Array.prototype.forEach.call(root.querySelectorAll('[data-np-hero="' + id + '"]'), function (b) { b.replaceChildren(icon('clock'), h('span', { text: STATES[state] || 'Requested' })); });
+    }
+
+    function closeDialog() {
+        if (!dialog) return;
+        var d = dialog;
+        dialog = null;
+        document.removeEventListener('keydown', d.keys, true);
+        d.remove();
+        if (d.from && d.from.isConnected) d.from.focus();
+    }
+
+    function openTitle(title, page, from) {
+        closeDialog();
+        var says = h('p', { 'class': 'np-says', role: 'status' });
+        var act = h('div', {});
+        var about = h('p', { text: title.overview || 'There\'s no description for this title.' });
+        var meta = h('div', { 'class': 'np-meta', text: [kindName(title.type), title.year, title.rating ? '★ ' + title.rating : ''].filter(Boolean).join(' · ') });
+        var art = h('img', { alt: '', src: title.backdrop || title.poster });
+        art.addEventListener('error', function () { art.remove(); });
+        var close = h('button', { 'class': 'np-close', type: 'button', 'aria-label': 'Close', on: { click: closeDialog } }, icon('close'));
+        var box = h('div', { 'class': 'np-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': title.name }, close,
+            h('div', { 'class': 'np-top' }, title.backdrop || title.poster ? art : null),
+            h('div', { 'class': 'np-in' }, h('h2', { text: title.name }), meta, about, act, says));
+        var d = dialog = h('div', { 'class': 'np-dialog', on: { mousedown: function (e) { if (e.target === d) closeDialog(); } } }, box);
+        d.style.setProperty('--np-c', root.style.getPropertyValue('--np-c'));
+        d.style.setProperty('--np-on', root.style.getPropertyValue('--np-on'));
+        d.from = from;
+        d.keys = function (e) {
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDialog(); return; }
+            if (e.key !== 'Tab') return;
+            var all = Array.prototype.filter.call(box.querySelectorAll('button,input,a[href]'), function (x) { return !x.disabled; });
+            var first = all[0], last = all[all.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            else if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+        };
+        document.addEventListener('keydown', d.keys, true);
+        document.body.appendChild(d);
+        close.focus();
+        if (!page.canRequest) { act.appendChild(h('p', { 'class': 'np-meta', text: 'This isn\'t in your library.' })); return; }
+
+        function say(text, bad) { says.textContent = text; says.classList.toggle('np-bad', !!bad); }
+        act.appendChild(h('div', { 'class': 'np-wait', style: 'min-height:5rem', role: 'status', 'aria-label': 'Loading' }));
+        call('NetworkPages/Titles/' + title.type + '/' + title.id).then(function (t) {
+            if (dialog !== d) return;
+            if (t.overview) about.textContent = t.overview;
+            meta.textContent = [kindName(title.type), t.year || title.year, t.genres.slice(0, 3).join(', '), t.runtime && title.type === 'movie' ? t.runtime + ' min' : '', title.rating ? '★ ' + title.rating : ''].filter(Boolean).join(' · ');
+            draw(t);
+        }).catch(function (e) { if (dialog === d) { act.replaceChildren(); say(e.message, true); } });
+
+        function draw(t) {
+            act.replaceChildren();
+            if (!t.canRequest) { say('You don\'t have a Seerr account yet, so you can\'t request titles. Ask your administrator to add you.'); return; }
+            if (t.state === 'blocked') { say('This title can\'t be requested.'); return; }
+            if (title.type === 'movie') {
+                if (t.state) { say(t.state === 'available' ? 'This is already on the server. It may be in a library you can\'t open.' : STATES[t.state] + '.'); return; }
+                act.appendChild(h('div', { 'class': 'np-foot' }, sender('Request this movie', function () { return []; })));
+                return;
+            }
+            var open = t.seasons.filter(function (s) { return !s.state || s.state === 'partial'; });
+            if (!t.seasons.length) { say('Seerr doesn\'t list any seasons for this show yet.'); return; }
+            var boxes = [];
+            var list = h('ul', { 'class': 'np-seasons' }, t.seasons.map(function (s) {
+                var free = open.indexOf(s) >= 0;
+                var tick = h('input', { type: 'checkbox', disabled: !free, on: { change: update } });
+                tick.checked = !free;
+                if (free) boxes.push({ tick: tick, n: s.number });
+                return h('li', {}, h('label', { 'class': free ? '' : 'np-off' }, tick, h('span', { text: s.name }), h('small', { text: STATES[s.state] || [s.episodes + (s.episodes === 1 ? ' episode' : ' episodes'), s.year].filter(Boolean).join(' · ') })));
+            }));
+            act.appendChild(list);
+            if (!open.length) { say('Every season is already requested or available.'); return; }
+            // One season is the only choice there is. With more, people choose.
+            if (boxes.length === 1) boxes[0].tick.checked = true;
+            var send = sender('Request', function () { return boxes.filter(function (b) { return b.tick.checked; }).map(function (b) { return b.n; }); });
+            var every = boxes.length > 1 ? h('label', { style: 'display:flex;gap:.5em;align-items:center;cursor:pointer' }, h('input', { type: 'checkbox', on: { change: function (e) { boxes.forEach(function (b) { b.tick.checked = e.target.checked; }); update(); } } }), 'All seasons') : null;
+            act.appendChild(h('div', { 'class': 'np-foot' }, send, every));
+            update();
+            function update() {
+                if (!send) return;
+                var n = boxes.filter(function (b) { return b.tick.checked; }).length;
+                send.disabled = !n;
+                send.lastChild.textContent = n > 1 ? 'Request ' + n + ' seasons' : n === 1 ? 'Request 1 season' : 'Choose a season';
+                if (every) every.firstChild.checked = n === boxes.length;
+            }
+        }
+
+        function sender(label, seasons) {
+            var button = h('button', { 'class': 'np-main', type: 'button', on: { click: function () {
+                button.disabled = true;
+                say('Sending your request…');
+                call('NetworkPages/Requests', { type: title.type, id: title.id, seasons: seasons() }).then(function (r) {
+                    setState(title, r.state, page);
+                    if (dialog !== d) return;
+                    act.replaceChildren();
+                    say(r.state === 'pending' ? 'Requested. An administrator will look at it.' : 'Requested. It will show up in your library when it\'s ready.');
+                    close.focus();
+                }).catch(function (e) { button.disabled = false; if (dialog === d) say(e.message, true); });
+            } } }, icon('plus'), h('span', { text: label }));
+            return button;
+        }
+    }
+
+    // ---- Opening and closing the page ----
+
+    function route() {
+        var want = wanted();
+        if (dialog && want !== shown) closeDialog();
+        if (!want || !api()) { hide(); return; }
+        if (!info) { refresh(); return; }
+        if (!info.enabled) { hide(); return; }
+        var network = want === '*' ? null : info.networks.filter(function (n) { return n.key === want; })[0];
+        // A network that is gone or hidden: Jellyfin's own list stays, or all networks when there is none.
+        if (want !== '*' && !network) {
+            if (/[?&]studioId=/.test(location.hash)) { hide(); return; }
+            want = '*';
+        }
+        if (want === shown) return;
+        shown = want;
+        if (!root) {
+            root = h('main', { id: 'np' });
+            document.body.appendChild(root);
+        }
+        root.hidden = false;
+        root.classList.toggle('np-wide', info.cards === 'wide');
+        root.classList.toggle('np-tinted', info.look === 'network' && !!network);
+        if (network && info.look === 'network') paint(root, network.colour);
+        else { root.style.removeProperty('--np-c'); root.style.removeProperty('--np-on'); }
+        var header = document.querySelector('.skinHeader');
+        var bar = document.querySelector('.MuiAppBar-root');
+        var height = Math.max(header ? header.offsetHeight : 0, bar ? bar.offsetHeight : 0);
+        root.style.setProperty('--np-top', (height || 64) + 8 + 'px');
+        document.documentElement.classList.add('np-open');
+        if (network) drawNetwork(network); else drawAll();
+        window.scrollTo(0, 0);
+    }
+
+    function hide() {
+        if (!shown) return;
+        shown = '';
+        clearInterval(slideTimer);
+        closeDialog();
+        document.documentElement.classList.remove('np-open');
+        if (root) { root.hidden = true; root.replaceChildren(); }
+    }
+
+    // ---- Side menu ----
+
+    var SECTION = 'data-np-menu';
+
+    function menuEntries() {
+        if (!info || !info.enabled || !info.showInMenu || !info.networks.length) return [];
+        var list = info.networks.slice(0, info.menuCount).map(function (n) { return { name: n.name, href: networkHref(n), picture: function () { return smallPicture(n, 'np-mi'); } }; });
+        list.push({ name: 'All networks', href: allHref(), picture: null });
+        return list;
+    }
+
+    // Jellyfin's newer layout, and KefinTweaks' menu, which copies it: an entry is made from one that is already there.
+    function addToList(box, list) {
+        var template = Array.prototype.filter.call(list.querySelectorAll(':scope > li'), function (li) { return li.querySelector('a') && !li.querySelector('h6'); }).pop();
+        var entries = menuEntries();
+        if (!template || !entries.length) return;
+        var ul = list.cloneNode(false);
+        ul.removeAttribute('aria-labelledby');
+        ul.removeAttribute('id');
+        ul.setAttribute(SECTION, '');
+        var title = box.querySelector('.MuiListSubheader-root');
+        var head = title ? title.cloneNode(false) : h('div', { style: 'padding:8px 16px;opacity:.7;font-weight:500' });
+        head.removeAttribute('id');
+        head.textContent = info.menuTitle;
+        ul.appendChild(head);
+        entries.forEach(function (entry) {
+            var li = template.cloneNode(true);
+            var a = li.querySelector('a');
+            [li, a].forEach(function (e) {
+                Array.prototype.slice.call(e.attributes).forEach(function (x) { if (/^(data-|id$|aria-current|target|rel)/.test(x.name)) e.removeAttribute(x.name); });
+                e.classList.remove('Mui-selected', 'navMenuOption-selected');
+            });
+            a.setAttribute('href', entry.href);
+            a.setAttribute('data-menu-section', 'Networks');
+            var text = a.querySelector('.MuiListItemText-primary') || a.querySelector('span:not(.material-icons)') || a.querySelector('p');
+            if (text) text.textContent = entry.name;
+            var place = a.querySelector('.MuiListItemIcon-root') || a.firstElementChild;
+            if (place) place.replaceChildren(entry.picture ? entry.picture() : gridIcon());
+            a.addEventListener('click', function () {
+                // The menu closes as it does for Jellyfin's own entries.
+                setTimeout(function () { var shade = box.querySelector('.MuiBackdrop-root'); if (shade) shade.click(); }, 0);
+            });
+            ul.appendChild(li);
+        });
+        list.parentNode.insertBefore(ul, list.nextSibling);
+        if (list.nextSibling === ul && box.querySelector('hr.MuiDivider-root')) {
+            var line = box.querySelector('hr.MuiDivider-root').cloneNode(false);
+            line.setAttribute(SECTION, '');
+            ul.parentNode.insertBefore(line, ul);
+        }
+    }
+
+    function gridIcon() {
+        var i = icon('grid');
+        i.setAttribute('class', 'MuiSvgIcon-root MuiSvgIcon-fontSizeMedium');
+        i.setAttribute('width', '24');
+        i.setAttribute('height', '24');
+        i.style.cssText = 'width:24px;height:24px;fill:currentColor';
+        return i;
+    }
+
+    function addToClassic(drawer) {
+        var after = drawer.querySelector('.libraryMenuOptions');
+        var entries = menuEntries();
+        if (!after || !entries.length) return;
+        after.parentNode.insertBefore(h('div', { 'class': 'networkMenuOptions', 'data-np-menu': '' }, h('h3', { 'class': 'sidebarHeader', text: info.menuTitle }), entries.map(function (entry) {
+            return h('a', { 'class': 'navMenuOption lnkMediaFolder emby-button', href: entry.href, 'data-menu-section': 'Networks' },
+                entry.picture ? entry.picture() : h('span', { 'class': 'material-icons navMenuOptionIcon apps', 'aria-hidden': 'true' }),
+                h('span', { 'class': 'navMenuOptionText', text: entry.name }));
+        })), after.nextSibling);
+    }
+
+    function menus() {
+        if (!info) return;
+        var classic = document.querySelector('.mainDrawer');
+        if (classic && !classic.querySelector('[' + SECTION + ']')) addToClassic(classic);
+        Array.prototype.forEach.call(document.querySelectorAll('.MuiDrawer-root,[data-kefin-desktop-drawer]'), function (box) {
+            if (box.querySelector('[' + SECTION + ']')) return;
+            // Not the dashboard's menu: only the one with the libraries, or KefinTweaks' own.
+            var library = box.querySelector('a[href*="topParentId="],a[href*="parentId="]');
+            var list = library && library.closest('ul') || (box.querySelector('a[href="#/home"]') || {}).closest && box.querySelector('a[href="#/home"]').closest('ul');
+            if (list) addToList(box, list);
+        });
+    }
+
+    function clearMenus() {
+        Array.prototype.forEach.call(document.querySelectorAll('[' + SECTION + ']'), function (e) { e.remove(); });
+    }
+
+    // ---- Who is signed in ----
+
+    var loading = '';
+
+    function refresh() {
+        var a = api();
+        var now = a ? a.getCurrentUserId() : '';
+        if (!now) {
+            if (userId || info || loading) { userId = ''; loading = ''; info = null; clearMenus(); hide(); }
+            return;
+        }
+        if (now === userId || now === loading) return;
+        if (userId) { info = null; clearMenus(); hide(); }
+        loading = now;
+        call('NetworkPages/Networks').then(function (answer) {
+            if (loading !== now) return;    // someone else signed in meanwhile
+            loading = '';
+            userId = now;
+            info = answer;
+            menus();
+            route();
+        }).catch(function () {
+            // Tried again a little later, not on every check.
+            setTimeout(function () { if (loading === now) loading = ''; }, 15000);
+        });
+    }
+
+    function start() {
+        document.head.appendChild(h('link', { rel: 'stylesheet', href: base + '/NetworkPages/Assets/client.css?v=' + version }));
+        // Jellyfin changes pages without telling: its router uses pushState, which has no event of its own.
+        ['pushState', 'replaceState'].forEach(function (name) {
+            var original = history[name];
+            history[name] = function () {
+                var answer = original.apply(this, arguments);
+                setTimeout(route, 0);
+                return answer;
+            };
+        });
+        window.addEventListener('popstate', function () { setTimeout(route, 0); });
+        window.addEventListener('hashchange', route);
+        // Menus are made when they open (newer layout, KefinTweaks) or after signing in (classic).
+        var waiting = false;
+        new MutationObserver(function () {
+            if (waiting || !info) return;
+            waiting = true;
+            requestAnimationFrame(function () { waiting = false; menus(); });
+        }).observe(document.body, { childList: true });
+        setInterval(function () { refresh(); menus(); }, 1000);
+        refresh();
+    }
+
+    if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();

@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Network Pages</title>
+</head>
+<body>
+<div id="NetworkPagesConfig" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+    <div data-role="content">
+        <div class="content-primary">
+            <style>
+                #NetworkPagesConfig { --npc: #096b48; }
+                #NetworkPagesConfig h2.sectionTitle { margin-top: 1.8em; }
+                #NetworkPagesConfig .npc-list { display: flex; flex-direction: column; gap: .5em; margin: 1em 0; }
+                #NetworkPagesConfig .npc-net { border-radius: 1em; background: rgba(255,255,255,.05); box-shadow: inset 0 1px #fff2; }
+                #NetworkPagesConfig .npc-net.npc-hidden .npc-face, #NetworkPagesConfig .npc-net.npc-hidden .npc-name { opacity: .5; }
+                #NetworkPagesConfig .npc-line { display: flex; align-items: center; gap: .8em; padding: .6em .9em; flex-wrap: wrap; }
+                #NetworkPagesConfig .npc-face { flex: none; width: 4.4em; height: 2.5em; border-radius: .5em; overflow: hidden; display: grid; place-items: center; color: #fff; font-weight: 700; }
+                #NetworkPagesConfig .npc-face img { width: 100%; height: 100%; object-fit: contain; }
+                #NetworkPagesConfig .npc-name { flex: 1 1 9em; min-width: 0; }
+                #NetworkPagesConfig .npc-name small { display: block; opacity: .7; }
+                #NetworkPagesConfig .npc-line button { margin: 0; }
+                #NetworkPagesConfig .npc-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: .8em 1em; padding: .4em 1.1em 1.1em; align-items: end; }
+                #NetworkPagesConfig .npc-more[hidden] { display: none; }
+                #NetworkPagesConfig .npc-field label, #NetworkPagesConfig label.npc-field > span { display: block; font-size: .85em; opacity: .8; margin: 0 0 .3em .2em; }
+                #NetworkPagesConfig .npc-field input, #NetworkPagesConfig .npc-line select { box-sizing: border-box; padding: .6em .7em; border-radius: 8px; border: 1px solid transparent; background: rgba(0,0,0,.35); color: inherit; font: inherit; }
+                #NetworkPagesConfig .npc-field input:not([type=color]) { width: 100%; }
+                #NetworkPagesConfig .npc-field input[type=color] { width: 4em; height: 2.6em; padding: .25em; }
+                #NetworkPagesConfig .npc-line select option { background: #222; color: #fff; }
+                #NetworkPagesConfig .npc-field input:focus, #NetworkPagesConfig .npc-line select:focus { outline: none; border-color: #fff; }
+                #NetworkPagesConfig .npc-round { border-radius: 2rem; }
+                #NetworkPagesConfig .npc-green { background: var(--npc); color: #fff; }
+                #NetworkPagesConfig .npc-buttons { display: flex; flex-wrap: wrap; gap: .6em; align-items: center; margin: .8em 0; }
+                #NetworkPagesConfig .npc-buttons button { margin: 0; }
+                #NetworkPagesConfig .npc-result { margin: .4em 0; min-height: 1.3em; }
+                #NetworkPagesConfig .npc-result.npc-bad { color: #ff8a8a; }
+                #NetworkPagesConfig .npc-rows .npc-line { padding: .35em .9em; }
+                #NetworkPagesConfig .npc-rows .checkboxContainer { margin: 0; flex: 1; }
+            </style>
+
+            <form id="npcForm">
+                <p class="fieldDescription" style="margin-top:0">Each TV network and streaming platform gets a page with what's featured, new and popular there, and your own titles from it. People see changes the next time they load Jellyfin.</p>
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="Enabled" />
+                    <span>Show network pages</span>
+                </label>
+
+                <h2 class="sectionTitle">New and popular titles</h2>
+                <div class="fieldDescription">Set up one of these, or both. Without either, the pages only show titles from your library.</div>
+                <h3>Streaming Availability</h3>
+                <div class="fieldDescription">Lists what each streaming platform really added, and the platform's own top list (Netflix, Prime Video, Disney+, Apple TV+, HBO Max and Crunchyroll). Get a free key at <a is="emby-linkbutton" class="button-link" href="https://developers.movieofthenight.com/" target="_blank" rel="noopener noreferrer">developers.movieofthenight.com</a>.</div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="password" id="StreamingApiKey" label="API key" autocomplete="new-password" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="StreamingMonthlyLimit" label="Requests your plan allows each month" min="0" max="10000000" />
+                    <div class="fieldDescription" id="npcUsage"></div>
+                </div>
+                <div class="npc-buttons"><button is="emby-button" type="button" id="npcTestStreaming" class="raised emby-button npc-round"><span>Test the key</span></button></div>
+                <div class="npc-result" id="npcStreamingResult" role="status"></div>
+
+                <h3>Seerr</h3>
+                <div class="fieldDescription">Used for TV networks and for rows the key above can't fill (by release date and popularity), and for requesting titles you don't have.</div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="SeerrSourcePluginId" label="Take the address and key from"></select>
+                </div>
+                <div id="npcSeerrOwn">
+                    <div class="inputContainer">
+                        <input is="emby-input" type="text" id="SeerrUrl" label="Seerr address" placeholder="http://seerr:5055" autocomplete="off" />
+                        <div class="fieldDescription">An address the Jellyfin server can reach.</div>
+                    </div>
+                    <div class="inputContainer">
+                        <input is="emby-input" type="password" id="SeerrApiKey" label="Seerr API key" autocomplete="new-password" />
+                        <div class="fieldDescription">In Seerr: Settings, General. It stays on the server.</div>
+                    </div>
+                </div>
+                <div class="npc-buttons"><button is="emby-button" type="button" id="npcTestSeerr" class="raised emby-button npc-round"><span>Test Seerr</span></button></div>
+                <div class="npc-result" id="npcSeerrResult" role="status"></div>
+
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="Country" label="Country" maxlength="2" />
+                    <div class="fieldDescription">Two letters, such as US or GB. Platforms have different titles in each country.</div>
+                </div>
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="ShowMissing" />
+                    <span>Also show titles that aren't in the library</span>
+                </label>
+                <div class="fieldDescription">People with a parental rating limit or blocked content never see these.</div>
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="AllowRequests" />
+                    <span>Let people request those titles in Seerr</span>
+                </label>
+                <div class="fieldDescription">Requests are made with each person's own Seerr account, so their limits and your approval rules apply.</div>
+
+                <h2 class="sectionTitle">Look</h2>
+                <div class="selectContainer">
+                    <select is="emby-select" id="Look" label="Colours">
+                        <option value="network">Each network's own colour</option>
+                        <option value="theme">Same as the rest of Jellyfin</option>
+                    </select>
+                </div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="Cards" label="Titles in the rows">
+                        <option value="poster">Posters</option>
+                        <option value="wide">Wide pictures</option>
+                    </select>
+                </div>
+                <div class="fieldDescription">Rows on each page, from top to bottom:</div>
+                <div class="npc-list npc-rows" id="npcRows"></div>
+
+                <h2 class="sectionTitle">Side menu</h2>
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="ShowInMenu" />
+                    <span>Show networks in the side menu</span>
+                </label>
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="MenuTitle" label="Heading" maxlength="40" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="MenuCount" label="How many networks to list" min="0" max="50" />
+                    <div class="fieldDescription">The first ones from the list below, followed by a link to all networks.</div>
+                </div>
+
+                <h2 class="sectionTitle">Networks</h2>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="MinShows" label="Shows a lesser-known network needs to get a page by itself" min="1" max="1000" />
+                    <div class="fieldDescription">Well-known networks get one as soon as you have a show from them.</div>
+                </div>
+                <div class="npc-buttons"><button is="emby-button" type="button" id="npcSort" class="raised emby-button npc-round"><span>Sort by number of shows</span></button></div>
+                <div class="npc-list" id="npcNets"></div>
+                <div class="npc-buttons"><button is="emby-button" type="button" id="npcOthers" class="raised emby-button npc-round"><span></span></button></div>
+
+                <div style="margin-top:2em">
+                    <button is="emby-button" type="submit" class="raised button-submit block emby-button npc-round npc-green"><span>Save</span></button>
+                    <button is="emby-button" type="button" id="npcRefresh" class="raised block emby-button npc-round"><span>Fetch new and popular titles again</span></button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            var pluginId = 'c22e8b9d-6165-4acf-9e3e-a814915ccba3';
+            var page = document.querySelector('#NetworkPagesConfig');
+            var CHECKS = ['Enabled', 'ShowMissing', 'AllowRequests', 'ShowInMenu'];
+            var TEXTS = ['StreamingApiKey', 'SeerrUrl', 'SeerrApiKey', 'Country', 'Look', 'Cards', 'MenuTitle', 'SeerrSourcePluginId'];
+            var NUMBERS = { StreamingMonthlyLimit: 1000, MenuCount: 8, MinShows: 3 };
+            var ROWS = { featured: 'Featured', 'new': 'New', popular: 'Popular', library: 'In your library' };
+            var config = null, state = null, nets = [], rows = [], ownOrder = false, others = false;
+
+            function $(id) { return page.querySelector('#' + id); }
+
+            function el(tag, props, children) {
+                var e = document.createElement(tag, props && props.is || undefined);
+                Object.keys(props || {}).forEach(function (k) {
+                    if (k === 'text') e.textContent = props[k];
+                    else if (k === 'click' || k === 'change' || k === 'input') e.addEventListener(k, props[k]);
+                    else e.setAttribute(k, props[k]);
+                });
+                (children || []).forEach(function (c) { if (c) e.appendChild(c); });
+                return e;
+            }
+
+            // Rejects with the reason, in the plugin's own words when it gave one.
+            function send(path, body, raw) {
+                return fetch(ApiClient.getUrl('NetworkPages/' + path), {
+                    method: 'POST',
+                    headers: { Authorization: 'MediaBrowser Token="' + encodeURIComponent(ApiClient.accessToken()) + '"', 'Content-Type': raw ? 'application/octet-stream' : 'application/json' },
+                    body: raw ? body : JSON.stringify(body || {})
+                }).then(function (r) {
+                    return r.text().then(function (text) {
+                        var data = null;
+                        try { data = JSON.parse(text); } catch (e) { /* empty or not JSON */ }
+                        if (!r.ok) throw new Error(data && data.message || (r.status === 413 ? 'Logos must be 2 MB or smaller.' : 'That didn\'t work.'));
+                        return data;
+                    });
+                });
+            }
+
+            function iconButton(icon, title, click) {
+                return el('button', { is: 'paper-icon-button-light', type: 'button', 'class': 'paper-icon-button-light', title: title, 'aria-label': title, click: click }, [el('span', { 'class': 'material-icons ' + icon, 'aria-hidden': 'true' })]);
+            }
+
+            function move(list, item, by, draw) {
+                var from = list.indexOf(item), to = from + by;
+                if (to < 0 || to >= list.length) return;
+                list.splice(from, 1);
+                list.splice(to, 0, item);
+                draw();
+            }
+
+            function picture(url) { return /^(Items|NetworkPages)\//.test(url) ? ApiClient.getUrl(url) : url; }
+
+            function drawNets() {
+                var box = $('npcNets');
+                box.replaceChildren();
+                var quiet = nets.filter(isQuiet).length;
+                nets.forEach(function (n) { if (others || !isQuiet(n)) box.appendChild(netRow(n)); });
+                $('npcOthers').querySelector('span').textContent = others ? 'Hide networks without a page' : 'Show ' + quiet + ' more networks';
+                $('npcOthers').style.display = quiet || others ? '' : 'none';
+            }
+
+            // Networks without a page that nobody changed anything about.
+            function isQuiet(n) { return !n.visible && !n.changed; }
+
+            function netRow(n) {
+                var face = el('span', { 'class': 'npc-face' });
+                function drawFace() {
+                    face.style.background = n.Colour || n.colour;
+                    var logo = n.Logo || n.logo;
+                    face.replaceChildren(logo ? el('img', { alt: '', src: picture(logo) }) : el('span', { text: (n.Name || n.name).slice(0, 1).toUpperCase() }));
+                }
+                var name = el('strong', { text: n.Name || n.name });
+                var count = [n.shows + (n.shows === 1 ? ' show' : ' shows'), n.movies ? n.movies + (n.movies === 1 ? ' movie' : ' movies') : ''].filter(Boolean).join(', ');
+                var show = el('select', { 'aria-label': 'Page for ' + n.name, change: function () { n.Show = show.value; changed(); row.classList.toggle('npc-hidden', n.Show === 'no'); } }, [
+                    el('option', { value: 'auto', text: 'Automatic' + (n.show === 'auto' ? (n.visible ? ' (shown)' : ' (not shown)') : '') }), el('option', { value: 'yes', text: 'Always show' }), el('option', { value: 'no', text: 'Never show' })]);
+                show.value = n.Show;
+                function changed() { n.changed = true; }
+                function shift(by) {
+                    ownOrder = true;
+                    // Past the networks that aren't listed right now.
+                    var listed = nets.filter(function (x) { return others || !isQuiet(x); });
+                    var other = listed[listed.indexOf(n) + by];
+                    if (other) move(nets, n, nets.indexOf(other) - nets.indexOf(n), drawNets);
+                }
+                function field(label, key, placeholder, more) {
+                    var input = el('input', Object.assign({ type: 'text', placeholder: placeholder, autocomplete: 'off', input: function () { n[key] = input.value.trim(); changed(); if (key === 'Name') name.textContent = n.Name || n.name; if (key === 'Logo') drawFace(); } }, more));
+                    input.value = n[key];
+                    return el('label', { 'class': 'npc-field' }, [el('span', { text: label }), input]);
+                }
+                var colour = el('input', { type: 'color', input: function () { n.Colour = colour.value; changed(); drawFace(); } });
+                colour.value = n.Colour || n.colour;
+                var logoField = field('Logo (a web address, or upload one)', 'Logo', 'https://');
+                var file = el('input', { type: 'file', accept: 'image/*', style: 'display:none', change: function () {
+                    if (!file.files[0]) return;
+                    Dashboard.showLoadingMsg();
+                    send('Images', file.files[0], true).then(function (r) {
+                        n.Logo = r.url;
+                        logoField.querySelector('input').value = r.url;
+                        changed();
+                        drawFace();
+                    }).catch(function (e) { Dashboard.alert(e.message); }).then(function () { file.value = ''; Dashboard.hideLoadingMsg(); });
+                } });
+                var details = el('div', { 'class': 'npc-more', hidden: '' }, [
+                    field('Name', 'Name', n.name),
+                    el('label', { 'class': 'npc-field' }, [el('span', { text: 'Colour' }), colour]),
+                    logoField,
+                    el('div', {}, [file, el('button', { is: 'emby-button', type: 'button', 'class': 'raised emby-button npc-round', click: function () { file.click(); } }, [el('span', { text: 'Upload a logo' })])]),
+                    field('Other names in your library, separated by commas', 'AlsoNamed', n.names.join(', '))
+                ]);
+                var open = iconButton('edit', 'Change ' + n.name, function () { details.hidden = !details.hidden; open.setAttribute('aria-expanded', String(!details.hidden)); });
+                var row = el('div', { 'class': 'npc-net' + (n.Show === 'no' || !n.visible && n.Show === 'auto' ? ' npc-hidden' : '') }, [
+                    el('div', { 'class': 'npc-line' }, [face, el('span', { 'class': 'npc-name' }, [name, el('small', { text: count })]), show, open,
+                        iconButton('arrow_upward', 'Move ' + n.name + ' up', function () { shift(-1); }), iconButton('arrow_downward', 'Move ' + n.name + ' down', function () { shift(1); })]),
+                    details]);
+                drawFace();
+                return row;
+            }
+
+            function drawRows() {
+                $('npcRows').replaceChildren.apply($('npcRows'), rows.map(function (r) {
+                    var tick = el('input', { type: 'checkbox', is: 'emby-checkbox', change: function () { r.on = tick.checked; } });
+                    tick.checked = r.on;
+                    return el('div', { 'class': 'npc-net' }, [el('div', { 'class': 'npc-line' }, [el('label', { 'class': 'checkboxContainer' }, [tick, el('span', { text: ROWS[r.name] })]),
+                        iconButton('arrow_upward', 'Move ' + ROWS[r.name] + ' up', function () { move(rows, r, -1, drawRows); }), iconButton('arrow_downward', 'Move ' + ROWS[r.name] + ' down', function () { move(rows, r, 1, drawRows); })])]);
+                }));
+            }
+
+            function drawSource() { $('npcSeerrOwn').style.display = $('SeerrSourcePluginId').value ? 'none' : ''; }
+
+            function read() {
+                var c = Object.assign({}, config);
+                CHECKS.forEach(function (k) { c[k] = $(k).checked; });
+                TEXTS.forEach(function (k) { c[k] = $(k).value.trim(); });
+                Object.keys(NUMBERS).forEach(function (k) { var v = parseInt($(k).value, 10); c[k] = isNaN(v) || v < 0 ? NUMBERS[k] : v; });
+                c.Country = c.Country.toUpperCase();
+                c.Rows = rows.filter(function (r) { return r.on; }).map(function (r) { return r.name; });
+                c.OwnOrder = ownOrder;
+                c.Networks = nets.filter(function (n) { return n.changed || ownOrder && n.visible; })
+                    .map(function (n) { return { Key: n.key, Name: n.Name, Show: n.Show, Colour: n.Colour, Logo: n.Logo, AlsoNamed: n.AlsoNamed }; });
+                return c;
+            }
+
+            function load() {
+                Dashboard.showLoadingMsg();
+                return Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getJSON(ApiClient.getUrl('NetworkPages/Admin/State'))]).then(function (both) {
+                    config = both[0];
+                    state = both[1];
+                    var source = $('SeerrSourcePluginId');
+                    source.replaceChildren(el('option', { value: '', text: 'The boxes below' }));
+                    state.seerrSources.forEach(function (s) { source.appendChild(el('option', { value: s.id, text: s.name + ' (' + s.url + ')' })); });
+                    if (config.SeerrSourcePluginId && !state.seerrSources.some(function (s) { return s.id === config.SeerrSourcePluginId; })) config.SeerrSourcePluginId = '';
+                    CHECKS.forEach(function (k) { $(k).checked = !!config[k]; });
+                    TEXTS.forEach(function (k) { $(k).value = config[k] || ''; });
+                    Object.keys(NUMBERS).forEach(function (k) { $(k).value = config[k]; });
+                    drawSource();
+                    $('npcUsage').textContent = state.streamingUsed + ' used this month. With ' + state.streamingNetworks + (state.streamingNetworks === 1 ? ' streaming platform' : ' streaming platforms') + ', pages refresh ' + (state.streamingDays <= 1 ? 'once a day' : 'every ' + state.streamingDays + ' days') + ' to stay under the limit. 0 means no limit.';
+                    var set = {};
+                    (config.Networks || []).forEach(function (n) { set[n.Key.toLowerCase()] = n; });
+                    nets = state.networks.map(function (n) {
+                        var s = set[n.key.toLowerCase()] || {};
+                        return Object.assign({}, n, { changed: !!(s.Name || s.Colour || s.Logo || s.AlsoNamed || s.Show && s.Show !== 'auto'), Name: s.Name || '', Show: s.Show || 'auto', Colour: s.Colour || '', Logo: s.Logo || '', AlsoNamed: s.AlsoNamed || '' });
+                    });
+                    ownOrder = !!config.OwnOrder;
+                    var on = (config.Rows || []).filter(function (r) { return ROWS[r]; });
+                    if (!on.length) on = Object.keys(ROWS);
+                    rows = on.concat(Object.keys(ROWS).filter(function (r) { return on.indexOf(r) < 0; })).map(function (r) { return { name: r, on: on.indexOf(r) >= 0 }; });
+                    drawRows();
+                    drawNets();
+                    Dashboard.hideLoadingMsg();
+                }).catch(function (e) {
+                    console.error('Network Pages settings', e);
+                    Dashboard.hideLoadingMsg();
+                    Dashboard.alert('The settings couldn\'t be loaded. Reload the page.');
+                });
+            }
+
+            function test(path, out) {
+                var box = $(out);
+                box.classList.remove('npc-bad');
+                box.textContent = 'Checking…';
+                send(path, read()).then(function (r) { box.textContent = r.message; }).catch(function (e) { box.classList.add('npc-bad'); box.textContent = e.message; });
+            }
+
+            $('npcTestStreaming').addEventListener('click', function () { test('Admin/TestStreaming', 'npcStreamingResult'); });
+            $('npcTestSeerr').addEventListener('click', function () { test('Admin/TestSeerr', 'npcSeerrResult'); });
+            $('SeerrSourcePluginId').addEventListener('change', drawSource);
+            $('npcOthers').addEventListener('click', function () { others = !others; drawNets(); });
+            $('npcSort').addEventListener('click', function () {
+                ownOrder = false;
+                nets.sort(function (a, b) { return b.shows - a.shows || a.name.localeCompare(b.name); });
+                drawNets();
+            });
+            $('npcRefresh').addEventListener('click', function () {
+                send('Admin/Refresh').then(function () { Dashboard.alert('Each page fetches its titles again when someone next opens it.'); }, function () { Dashboard.alert('That didn\'t work.'); });
+            });
+            $('npcForm').addEventListener('submit', function (e) {
+                e.preventDefault();
+                if (!rows.some(function (r) { return r.on; })) { Dashboard.alert('Choose at least one row for the pages.'); return false; }
+                if (!/^[a-z]{2}$/i.test($('Country').value.trim())) { Dashboard.alert('The country is two letters, such as US.'); return false; }
+                Dashboard.showLoadingMsg();
+                ApiClient.updatePluginConfiguration(pluginId, read()).then(function (r) {
+                    Dashboard.processPluginConfigurationUpdateResult(r);
+                    return load();
+                }, function () { Dashboard.hideLoadingMsg(); Dashboard.alert('The settings couldn\'t be saved.'); });
+                return false;
+            });
+            page.addEventListener('pageshow', load);
+        })();
+    </script>
+</div>
+</body>
+</html>
