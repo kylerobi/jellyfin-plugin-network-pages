@@ -33,6 +33,14 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Name of the item, or heading above the links, in the left menu.</summary>
     public string MenuTitle { get; set; } = "Networks";
 
+    // ---- The home screen ----
+
+    /// <summary>Put a row that opens the network pages where KefinTweaks has its row of TV networks.</summary>
+    public bool ReplaceKefinTweaksRows { get; set; } = true;
+
+    /// <summary>Put a row that opens the network pages where Jellyfin Enhanced's Recommendations have their row of networks.</summary>
+    public bool ReplaceJellyfinEnhancedRows { get; set; } = true;
+
     // ---- How the pages look ----
 
     /// <summary>"network": each page is tinted in its network's colour. "theme": the page keeps the theme's colours.</summary>

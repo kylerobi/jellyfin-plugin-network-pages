@@ -963,6 +963,83 @@
         Array.prototype.forEach.call(document.querySelectorAll('[' + SECTION + ']'), function (e) { e.remove(); });
     }
 
+    // ---- Rows of other add-ons on the home screen ----
+
+    // KefinTweaks' rows with only TV networks. Its other rows of studios also hold film companies, so those stay and
+    // their cards for a network open its page (see openFromCard).
+    var KEFIN_ROWS = '[data-section-id="popularTVStudios"],[data-section-id="popularTVNetworks"]';
+    var ROW_LENGTH = 20;
+    var rowLook = '';
+
+    // Jellyfin Enhanced's rows of networks and of film companies look the same. Only the first has several of these.
+    var WELL_KNOWN = ['netflix', 'hbo', 'hulu', 'fx', 'amc', 'starz', 'showtime', 'bbc', 'the cw', 'nickelodeon'];
+
+    function isEnhancedNetworks(section) {
+        if (!section.querySelector('.je-recommendations-tile')) return false;
+        return Array.prototype.filter.call(section.querySelectorAll('.je-tile-image'), function (tile) {
+            var logo = tile.querySelector('img');
+            return WELL_KNOWN.indexOf((logo ? logo.alt : tile.textContent).trim().toLowerCase()) >= 0;
+        }).length >= 3;
+    }
+
+    function networkRow() {
+        var tiles = info.networks.slice(0, ROW_LENGTH).map(function (n) {
+            return h('a', { 'class': 'np-tile', href: networkHref(n), 'aria-label': n.name }, drawFace(h('span', { 'class': 'np-face' }), n));
+        });
+        tiles.push(h('a', { 'class': 'np-tile', href: allHref() }, h('span', { 'class': 'np-face np-face-all' }, h('span', { text: 'All Networks' }))));
+        var made = row(info.menuTitle, tiles, allHref());
+        made.classList.add('np-home', 'verticalSection');
+        made.querySelector('h2').classList.add('sectionTitle', 'sectionTitle-cards');    // looks like the other rows, in every theme
+        made.look = rowLook;
+        return made;
+    }
+
+    // One row of ours after the first of "originals", which the stylesheet hides. Changes nothing when it's already right.
+    function putRow(place, originals) {
+        var ours = Array.prototype.filter.call(place.children, function (e) { return e.classList.contains('np-home'); });
+        var first = originals[0];
+        var keep = first && ours.filter(function (e) { return e.look === rowLook; })[0];
+        ours.forEach(function (e) { if (e !== keep) e.remove(); });
+        if (!first) return;
+        if (!keep) keep = networkRow();
+        if (first.nextElementSibling !== keep) first.after(keep);
+        if (keep.style.order !== first.style.order) keep.style.order = first.style.order;
+    }
+
+    function homeRows() {
+        var on = !!info && info.enabled && info.networks.length > 0;
+        var kefin = on && info.replaceKefinTweaks, enhanced = on && info.replaceJellyfinEnhanced;
+        var html = document.documentElement.classList;
+        if (html.contains('np-for-kefin') !== !!kefin) html.toggle('np-for-kefin', !!kefin);
+        var places = new Map();
+        function add(place, original) {
+            if (!places.has(place)) places.set(place, []);
+            if (original) places.get(place).push(original);
+        }
+        Array.prototype.forEach.call(document.querySelectorAll('.np-home'), function (e) { add(e.parentNode); });
+        if (kefin) Array.prototype.forEach.call(document.querySelectorAll(KEFIN_ROWS), function (e) { add(e.parentNode, e); });
+        if (enhanced) Array.prototype.forEach.call(document.querySelectorAll('.je-reco-rows > .je-recommendations-section'), function (e) { if (isEnhancedNetworks(e)) add(e.parentNode, e); });
+        if (places.size && !rowLook && on) rowLook = JSON.stringify([info.menuTitle, info.networks.slice(0, ROW_LENGTH)]);
+        places.forEach(function (originals, place) { putRow(place, originals); });
+    }
+
+    // A card for a network in one of KefinTweaks' mixed rows opens the network's page instead of Jellyfin's.
+    function openFromCard(e) {
+        if (!info || !info.enabled || !info.replaceKefinTweaks || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        var card = e.target.closest && e.target.closest('.homePage [data-section-id] .card');
+        if (!card) return;
+        var button = e.target.closest('button');
+        if (button && button !== card) return;    // play, favourite, more
+        var link = card.matches('a') ? card : card.querySelector('a[href*="details?id="]');
+        var id = (/details\?id=([0-9a-f-]+)/i.exec(link && link.getAttribute('href') || '') || [])[1] || card.getAttribute('data-id') || '';
+        id = id.replace(/-/g, '').toLowerCase();
+        var network = id && info.networks.filter(function (n) { return n.studioIds.indexOf(id) >= 0; })[0];
+        if (!network) return;
+        e.preventDefault();
+        e.stopPropagation();
+        location.hash = networkHref(network);
+    }
+
     // ---- Who is signed in ----
 
     var loading = '';
@@ -975,6 +1052,8 @@
         call('NetworkPages/Networks').then(function (answer) {
             if (user !== userId || !answer.enabled || !info || !info.enabled) return;
             info.networks.forEach(function (n) { var now = answer.networks.filter(function (o) { return o.key === n.key; })[0]; if (now) n.art = now.art; });
+            rowLook = '';
+            homeRows();
             if (shown === '*' && !root.querySelector('.np-find:focus')) drawAll();
             if (answer.moreLogos && logoTries++ < 4) setTimeout(moreLogos, 4000);
         }).catch(function () { /* the names stay */ });
@@ -984,11 +1063,11 @@
         var a = api();
         var now = a ? a.getCurrentUserId() : '';
         if (!now) {
-            if (userId || info || loading) { userId = ''; loading = ''; info = null; clearMenus(); hide(); }
+            if (userId || info || loading) { userId = ''; loading = ''; info = null; clearMenus(); homeRows(); hide(); }
             return;
         }
         if (now === userId || now === loading) return;
-        if (userId) { info = null; clearMenus(); hide(); }
+        if (userId) { info = null; clearMenus(); homeRows(); hide(); }
         loading = now;
         call('NetworkPages/Networks').then(function (answer) {
             if (loading !== now) return;    // someone else signed in meanwhile
@@ -996,8 +1075,10 @@
             userId = now;
             info = answer;
             last = null;
+            rowLook = '';
             if (answer.moreLogos && logoTries++ < 4) setTimeout(moreLogos, 4000);
             menus();
+            homeRows();
             route();
         }).catch(function () {
             // Tried again a little later, not on every check.
@@ -1025,6 +1106,9 @@
             waiting = true;
             requestAnimationFrame(function () { waiting = false; menus(); });
         }).observe(document.body, { childList: true });
+        // Straight away, so that the row that is replaced is never seen.
+        new MutationObserver(function () { if (info) homeRows(); }).observe(document.body, { childList: true, subtree: true });
+        document.addEventListener('click', openFromCard, true);
         setInterval(function () { refresh(); menus(); }, 1000);
         refresh();
     }

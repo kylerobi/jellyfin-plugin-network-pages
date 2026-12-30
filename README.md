@@ -7,6 +7,7 @@ A Jellyfin plugin that gives each TV network and streaming platform its own page
 - **Every section opens:** Featured, New, Popular and your library each have a page of their own with more titles. Filter them by shows or movies, category, period and whether you have them, and sort them.
 - **Categories:** Comedy, Drama, Horror and more on each page, sorted by popularity, date or rating.
 - **Requests:** titles you don't have are marked with a plus. Pick one to read about it and request it (movies, or the seasons you choose) through Seerr, without leaving the page.
+- **Home screen:** with [KefinTweaks](https://github.com/ranaldsgift/KefinTweaks) or [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced), a row that opens these pages takes the place of their own row of networks. You can turn it off for each.
 - **Your look:** the network's colour or your theme's, posters or wide pictures, your own names, colours and logos, and the order of the networks and the rows.
 
 ![A network's page](docs/screenshots/1-network-page.png)
@@ -19,6 +20,10 @@ A Jellyfin plugin that gives each TV network and streaming platform its own page
 In the left menu:
 
 <img src="docs/screenshots/7-left-menu.png" alt="The networks in the left menu" width="420">
+
+On the home screen, in place of KefinTweaks' network row:
+
+![The networks on the home screen](docs/screenshots/9-home-screen.png)
 
 ## Requirements
 
@@ -43,7 +48,7 @@ Without either, the pages show titles from your library only.
 
 | Tab | What you set there |
 | --- | --- |
-| Pages | Which rows a page has and their order, the colours, posters or wide pictures, whether titles outside the library are shown, and whether people can request them |
+| Pages | Which rows a page has and their order, the colours, posters or wide pictures, whether titles outside the library are shown, and whether people can request them. With KefinTweaks or Jellyfin Enhanced, also whether their network rows on the home screen are replaced |
 | Networks | Which networks have a page, their order, and each one's name, colour and logo |
 | Left menu | Whether the networks are in the menu, the heading, how many, and whether they open from one entry. With Tabs and Menus installed, a button opens the place where you move them |
 | Connections | Seerr, the Streaming Availability key and its monthly limit, and the country, each with a test button where it helps |
