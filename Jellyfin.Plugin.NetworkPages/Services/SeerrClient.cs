@@ -101,7 +101,7 @@ public class SeerrClient
         {
             var dates = movies ? "primaryReleaseDate" : "firstAirDate";
             query.Add($"{dates}Gte={since:yyyy-MM-dd}");
-            query.Add($"{dates}Lte={DateTime.UtcNow:yyyy-MM-dd}");
+            query.Add($"{dates}Lte={PageSource.Today:yyyy-MM-dd}");
         }
 
         using var client = Create(config);

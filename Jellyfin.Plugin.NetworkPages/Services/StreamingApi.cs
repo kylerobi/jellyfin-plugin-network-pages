@@ -76,7 +76,7 @@ public class StreamingApi
                 found.Add((at, title with
                 {
                     Note = item == "season" && season > 1 ? $"Season {season}" : null,
-                    Date = at > 0 ? DateTimeOffset.FromUnixTimeSeconds(at).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null
+                    Date = at > 0 ? DateTimeOffset.FromUnixTimeSeconds(at).ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null
                 }));
             }
         }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -45,6 +46,17 @@ public class PageSource
 
     public static string Country(PluginConfiguration config)
         => config.Country?.Trim() is { Length: 2 } c && c.All(char.IsAsciiLetter) ? c.ToUpperInvariant() : "US";
+
+    /// <summary>The date where the server is. In UTC, tomorrow's titles would already count as out in the evening in America.</summary>
+    public static DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
+
+    /// <summary>
+    /// Whether a title for the New row is out. The services are asked for that, but also list announced titles; one without a date
+    /// isn't known to be out.
+    /// </summary>
+    internal static bool IsOut(Title title)
+        => DateOnly.TryParseExact(title.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            && date <= Today && !(title.Year > Today.Year);
 
     /// <summary>First of one, first of the other, second of one, and so on.</summary>
     public static List<Title> InTurn(IEnumerable<Title> one, IEnumerable<Title> other)
@@ -154,7 +166,7 @@ public class PageSource
                 }
             }
 
-            rows.New = rows.New.Where(t => t.Poster is not null).Take(RowLength).ToList();
+            rows.New = rows.New.Where(t => t.Poster is not null && IsOut(t)).Take(RowLength).ToList();
             rows.Popular = rows.Popular.Where(t => t.Poster is not null).Take(RowLength).ToList();
             rows.Featured = Featured(rows);
             _pages[key] = rows;
@@ -233,7 +245,7 @@ public class PageSource
 
         if (rows.New.Count == 0)
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var today = Today;
             var recent = await Both(today.AddDays(-90)).ConfigureAwait(false);
             if (recent.Count < 10)
             {

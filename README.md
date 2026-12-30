@@ -31,7 +31,7 @@ Without either, the pages show titles from your library only.
 
 | Row | With a Streaming Availability key | With Seerr only | With neither |
 | --- | --- | --- | --- |
-| New | What the platform added lately, with dates and new seasons | Newest releases on that platform or network | Newest in your library |
+| New (only what is already out) | What the platform added lately, with dates and new seasons | Newest releases on that platform or network | Newest in your library |
 | Popular | The platform's own top list (Netflix, Prime Video, Disney+, Apple TV+, HBO Max, Crunchyroll) | Most popular on TMDB for that platform or network | Best rated in your library |
 | Featured | The biggest of the new and popular titles | The same | Picked from your library |
 
