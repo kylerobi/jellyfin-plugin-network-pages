@@ -16,6 +16,10 @@ A Jellyfin plugin that gives each TV network and streaming platform its own page
 ![A category](docs/screenshots/5-category.png)
 ![All networks](docs/screenshots/4-all-networks.png)
 
+In the left menu:
+
+<img src="docs/screenshots/7-left-menu.png" alt="The networks in the left menu" width="420">
+
 ## Requirements
 
 - Jellyfin 12.
@@ -32,6 +36,17 @@ Without either, the pages show titles from your library only.
 2. Install **Network Pages** from the catalog and restart Jellyfin.
 3. Open **Dashboard → Plugins → Network Pages**. On the **Connections** tab, choose where the Seerr address and key come from (another plugin that has them, or type them), enter the Streaming Availability key, and press the test buttons.
 4. Reload Jellyfin in the browser.
+
+## Settings
+
+![The settings page](docs/screenshots/8-settings.png)
+
+| Tab | What you set there |
+| --- | --- |
+| Pages | Which rows a page has and their order, the colours, posters or wide pictures, whether titles outside the library are shown, and whether people can request them |
+| Networks | Which networks have a page, their order, and each one's name, colour and logo |
+| Left menu | Whether the networks are in the menu, the heading, how many, and whether they open from one entry. With Tabs and Menus installed, a button opens the place where you move them |
+| Connections | Seerr, the Streaming Availability key and its monthly limit, and the country, each with a test button where it helps |
 
 ## Where the titles come from
 
@@ -63,5 +78,24 @@ Answers are kept on the server and refreshed about once a day. The month of new 
 - About 60 well-known networks and platforms are listed from the start, once Seerr or a Streaming Availability key is set up. You can switch that off, so only networks you have shows from are listed.
 - Any other network appears once your library has enough shows from it (you choose how many). Each one can also be shown or hidden by hand.
 - Networks come from the studio of each show, so libraries without metadata have none.
+
+## Compatibility
+
+- **Required:** Jellyfin 12 or newer. No other plugin.
+- **Works best with:** Tabs and Menus 2.2.0 or newer. With an older version, a heading you change here doesn't reach a left menu that was edited there.
+- **Tested with:** Jellyfin 12.4 in Docker, in the new and the classic layout and on a phone screen, alone and together with Tabs and Menus, Jellyfin Enhanced and KefinTweaks, with a library of 1,600 shows and 3,000 movies. Seerr and Streaming Availability were stand-ins in these tests.
+- **Not tested:** right-to-left languages, and TV apps that show Jellyfin's web client.
+
+## Troubleshooting
+
+- **A row says "New releases" instead of "New on ...":** Streaming Availability has no answer for that network, or none yet. The row then uses release dates from Seerr. After an error the plugin tries again within a few hours; Jellyfin's log says what went wrong.
+- **Only titles from the library:** press the test buttons on the Connections tab. People with a parental rating limit always see library titles only.
+- **Someone can't request:** they need their own user in Seerr, linked to their Jellyfin account.
+- **A show you have is marked as missing:** titles are matched by their TMDB id, so it needs metadata from TMDB.
+- **Start over:** **Fetch titles again** on the Connections tab makes every page fetch its titles again. That uses Streaming Availability requests.
+
+## Updating and uninstalling
+
+Jellyfin updates the plugin like any other. After uninstalling it, the links and pages are gone once the browser is reloaded; your library isn't touched. Settings, logos you uploaded and stored lists stay in the `NetworkPages` folder and `Jellyfin.Plugin.NetworkPages.xml` in Jellyfin's plugin configuration folder until you delete them.
 
 Streaming data by the [Streaming Availability API by Movie of the Night](https://www.movieofthenight.com/about/api). Title data from [TMDB](https://www.themoviedb.org), streaming services from [JustWatch](https://www.justwatch.com). This plugin isn't endorsed or certified by TMDB, or connected with any of the networks.
