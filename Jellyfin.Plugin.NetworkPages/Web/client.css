@@ -3,12 +3,15 @@ html.np-open .mainAnimatedPages > *, html.np-open .mainAnimatedPage { display: n
 html.np-open .skinHeader .pageTitle { visibility: hidden; }
 #np { --np-c: #00a4dc; --np-round: .8em; --np-edge: 3.3%; position: absolute; z-index: 0; isolation: isolate; inset: 0 0 auto; box-sizing: border-box; min-height: 100vh; padding: var(--np-top, 5em) 0 6em; color: inherit; font-size: 1rem; overflow-x: clip; }
 #np[hidden] { display: none; }
-#np *, .np-dialog * { box-sizing: border-box; }
+/* All networks in a tab of the header */
+.networkPagesTab { --np-c: #00a4dc; --np-edge: 3.3%; font-size: 1rem; padding: .5em 0 6em; }
+.networkPagesTab > p:not(.np-note) { display: none; }
+#np *, .networkPagesTab *, .np-dialog * { box-sizing: border-box; }
 #np.np-tinted::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
     background: radial-gradient(120% 42rem at 50% 0, color-mix(in srgb, var(--np-c) 38%, transparent), transparent 75%); }
 #np button, .np-dialog button { font: inherit; color: inherit; cursor: pointer; }
-#np a, .np-dialog a { color: inherit; text-decoration: none; }
-#np :focus-visible, .np-dialog :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#np a, .networkPagesTab a, .np-dialog a { color: inherit; text-decoration: none; }
+#np :focus-visible, .networkPagesTab :focus-visible, .np-dialog :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
 .np-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
@@ -92,7 +95,7 @@ img.np-dark { filter: invert(1); }
 .np-filters { padding: 0 var(--np-edge); margin-bottom: 1em; }
 .np-filters select { max-width: 100%; }
 #np .np-tab[aria-pressed=true] { background: var(--np-c); color: var(--np-on, #fff); }
-#np .np-tools select, #np .np-find { height: 2.4em; padding: 0 1em; border: 0; border-radius: 8px; background: rgba(255,255,255,.12); color: inherit; font: inherit; }
+#np .np-tools select, #np .np-find, .networkPagesTab .np-find { height: 2.4em; padding: 0 1em; border: 0; border-radius: 8px; background: rgba(255,255,255,.12); color: inherit; font: inherit; }
 #np .np-tools select option { background: #222; color: #fff; }
 .np-more { display: flex; justify-content: center; margin-top: 1.4em; }
 .np-note { padding: 1em var(--np-edge); opacity: .75; }
@@ -105,7 +108,7 @@ img.np-dark { filter: invert(1); }
 /* All networks */
 .np-title { margin: .6em 0 0; padding: 0 var(--np-edge); font-size: 2em; font-weight: 700; }
 .np-tiles { display: grid; gap: 1.1em; padding: 1em var(--np-edge); grid-template-columns: repeat(auto-fill, minmax(clamp(9.5rem, 17vw, 16rem), 1fr)); }
-#np .np-tile { display: block; }
+#np .np-tile, .networkPagesTab .np-tile { display: block; }
 .np-face { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: 1em; overflow: hidden; background: linear-gradient(140deg, color-mix(in srgb, var(--np-c) 92%, #fff), color-mix(in srgb, var(--np-c) 62%, #000)); color: #fff; box-shadow: 0 .3em 1em rgba(0,0,0,.3); transition: transform .18s, box-shadow .18s; }
 .np-tile:hover .np-face, .np-tile:focus-visible .np-face { transform: scale(1.03); box-shadow: 0 0 0 2px #fff, 0 .5em 1.4em rgba(0,0,0,.45); }
 .np-face span { font-size: clamp(1.1em, 2vw, 1.75em); font-weight: 700; padding: 0 .6em; text-align: center; line-height: 1.15; text-shadow: 0 1px 6px rgba(0,0,0,.35); overflow-wrap: anywhere; }
@@ -115,8 +118,9 @@ img.np-dark { filter: invert(1); }
 .np-face img.np-app { inset: 0; margin: auto; width: auto; height: 62%; aspect-ratio: 1; padding: 0; border-radius: 20%; box-shadow: 0 .2em .8em rgba(0,0,0,.35); }
 .np-face img.np-fill { object-fit: cover; padding: 0; }
 
-/* The row on the home screen, in place of KefinTweaks' and Jellyfin Enhanced's */
-html.np-for-kefin [data-section-id="popularTVStudios"], html.np-for-kefin [data-section-id="popularTVNetworks"], .je-recommendations-section:has(+ .np-home) { display: none !important; }
+/* The row on the home screen, in place of KefinTweaks' and Jellyfin Enhanced's, and of the cards that Home Screen Sections draws */
+html.np-for-kefin [data-section-id="popularTVStudios"], html.np-for-kefin [data-section-id="popularTVNetworks"], 
+.je-recommendations-section:has(+ .np-home), .NetworkPagesRow { display: none !important; }
 .np-home { --np-c: #00a4dc; --np-edge: max(env(safe-area-inset-left), 3.3%); --np-round: .8em; }
 .np-home * { box-sizing: border-box; }
 .np-home a { color: inherit; text-decoration: none; }
@@ -163,7 +167,7 @@ img.np-mi { width: 28px; height: 18px; object-fit: cover; border-radius: 5px; di
 .navMenuOption img.np-mi { display: inline-block; vertical-align: middle; margin-inline-end: 1.4em; margin-inline-start: -.1em; }
 
 @media (max-width: 40em) {
-    #np { --np-edge: 1rem; }
+    #np, .networkPagesTab { --np-edge: 1rem; }
     .np-hero { height: 26rem; border-radius: 1.1em; }
     .np-slide::after { background: linear-gradient(0deg, rgba(0,0,0,.9), rgba(0,0,0,.25) 75%); }
     .np-words p.np-about { -webkit-line-clamp: 2; }

@@ -83,6 +83,7 @@ public class NetworkPagesController : ControllerBase
             showInMenu = config.ShowInMenu,
             menuTitle = string.IsNullOrWhiteSpace(config.MenuTitle) ? "Networks" : config.MenuTitle.Trim(),
             menuNested = config.MenuNested,
+            menuInLibraries = HeaderTab.IsTabsAndMenus,
             replaceKefinTweaks = config.ReplaceKefinTweaksRows,
             replaceJellyfinEnhanced = config.ReplaceJellyfinEnhancedRows,
             menuCount = Math.Clamp(config.MenuCount, 0, 50),
@@ -390,6 +391,21 @@ public class NetworkPagesController : ControllerBase
     [HttpPost("Admin/TestStreaming")]
     public Task<IActionResult> TestStreaming([FromBody] PluginConfiguration config, CancellationToken ct)
         => Readable(async () => Ok(new { message = $"The key works. {await _streaming.TestAsync(config, ct).ConfigureAwait(false)} services in {PageSource.Country(config)}." }));
+
+    /// <summary>Whether all networks have a tab in the header, which plugin shows it, and whether the row can be a home screen section.</summary>
+    [Authorize(Policy = "RequiresElevation")]
+    [HttpGet("Admin/HeaderTab")]
+    public IActionResult GetHeaderTab()
+    {
+        Response.Headers.CacheControl = "no-store";
+        var (state, plugin) = HeaderTab.Get();
+        return Ok(new { state, plugin = plugin ?? string.Empty, homeSections = NetworkSection.IsAvailable });
+    }
+
+    [Authorize(Policy = "RequiresElevation")]
+    [HttpPost("Admin/HeaderTab")]
+    public IActionResult SetHeaderTab([FromQuery] bool on)
+        => HeaderTab.Set(on, Config.MenuTitle) ? GetHeaderTab() : BadRequest(new { message = "The tab needs the Tabs and Menus plugin." });
 
     [Authorize(Policy = "RequiresElevation")]
     [HttpPost("Admin/Refresh")]

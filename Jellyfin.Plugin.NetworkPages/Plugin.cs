@@ -44,6 +44,21 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         }
     }
 
+    /// <summary>Without this plugin, its tab in the header would be empty.</summary>
+    public override void OnUninstalling()
+    {
+        try
+        {
+            HeaderTab.Set(false, string.Empty);
+        }
+        catch (Exception)
+        {
+            // Uninstalling goes on. The tab can be deleted in Tabs and Menus.
+        }
+
+        base.OnUninstalling();
+    }
+
     public override string Name => "Network Pages";
 
     public override string Description => "A page for each TV network and streaming platform, with what's new, featured and popular there, your own titles from it, and links in the left menu.";
