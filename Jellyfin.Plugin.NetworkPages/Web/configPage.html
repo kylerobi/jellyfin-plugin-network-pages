@@ -10,7 +10,30 @@
         <div class="content-primary">
             <style>
                 #NetworkPagesConfig { --npc: #096b48; }
-                #NetworkPagesConfig h2.sectionTitle { margin-top: 1.8em; }
+                #NetworkPagesConfig .npc-tabs { display: flex; gap: .2em; margin: 0 0 1.4em; border-bottom: 1px solid rgba(128,128,128,.3); overflow-x: auto; scrollbar-width: none; }
+                #NetworkPagesConfig .npc-tabs button { flex: none; margin: 0 0 -1px; padding: .75em .95em; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: inherit; font: inherit; opacity: .7; cursor: pointer; }
+                #NetworkPagesConfig .npc-tabs button:hover, #NetworkPagesConfig .npc-tabs button:focus-visible { opacity: 1; background: rgba(128,128,128,.12); }
+                #NetworkPagesConfig .npc-tabs button.npc-on { opacity: 1; border-bottom-color: #00a4dc; font-weight: 600; }
+                #NetworkPagesConfig .npc-tab { display: none; }
+                #NetworkPagesConfig .npc-tab.npc-on { display: block; }
+                #NetworkPagesConfig .npc-card { margin: 0 0 1.2em; padding: 1.2em 1.4em 1.3em; background: rgba(128,128,128,.09); border: 1px solid rgba(128,128,128,.18); border-radius: 8px; }
+                #NetworkPagesConfig .npc-card h2 { margin: 0 0 .75em; font-size: 1.15em; font-weight: 600; }
+                #NetworkPagesConfig .npc-card > :last-child, #NetworkPagesConfig .npc-card > div:last-child > :last-child { margin-bottom: 0; }
+                #NetworkPagesConfig .npc-card .checkboxContainer { margin: 1em 0 .3em; }
+                #NetworkPagesConfig .npc-lead { margin: 0 0 1.2em; }
+                #NetworkPagesConfig .npc-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .8em 1.2em; padding: 1em 1.4em; }
+                #NetworkPagesConfig .npc-notice[hidden] { display: none; }
+                #NetworkPagesConfig .npc-notice span:first-child { flex: 1 1 16em; }
+                #NetworkPagesConfig .npc-notice button { margin: 0; }
+                #NetworkPagesConfig .npc-tools { display: flex; flex-wrap: wrap; gap: .6em; margin-top: 1em; }
+                #NetworkPagesConfig .npc-tools input { flex: 1 1 14em; min-width: 0; box-sizing: border-box; padding: .7em .9em; border-radius: 8px; border: 1px solid transparent; background: rgba(0,0,0,.35); color: inherit; font: inherit; }
+                #NetworkPagesConfig .npc-tools input:focus { outline: none; border-color: #fff; }
+                #NetworkPagesConfig .npc-tools button { margin: 0; }
+                /* Jellyfin's own overflow: hidden here would keep the Save bar from staying in view. */
+                #NetworkPagesConfig > [data-role=content] { overflow: visible; }
+                #NetworkPagesConfig #npcSave { position: sticky; bottom: 0; z-index: 900; display: flex; align-items: center; gap: 1em; padding: .8em 0; background: #101010; border-top: 1px solid rgba(128,128,128,.25); }
+                #NetworkPagesConfig #npcSave button { margin: 0; min-width: 9em; justify-content: center; }
+                #NetworkPagesConfig #npcDirty { color: #e0b040; font-size: .92em; }
                 #NetworkPagesConfig .fieldDescription + .inputContainer, #NetworkPagesConfig .fieldDescription + .selectContainer { margin-top: 1.2em; }
                 #NetworkPagesConfig .npc-list { display: flex; flex-direction: column; gap: .5em; margin: 1em 0; }
                 #NetworkPagesConfig .npc-net { border-radius: 1em; background: rgba(255,255,255,.05); box-shadow: inset 0 1px #fff2; }
@@ -39,29 +62,107 @@
                 #NetworkPagesConfig .npc-rows .checkboxContainer { margin: 0; flex: 1; }
             </style>
 
+            <div class="npc-tabs" id="npcTabs">
+                <button type="button" class="npc-on" data-tab="pages">Pages</button>
+                <button type="button" data-tab="networks">Networks</button>
+                <button type="button" data-tab="menu">Side menu</button>
+                <button type="button" data-tab="sources">Connections</button>
+            </div>
             <form id="npcForm">
-                <p class="fieldDescription" style="margin-top:0">Each TV network and streaming platform gets a page with what's featured, new and popular there, and your own titles from it. People see changes the next time they load Jellyfin.</p>
+            <div class="npc-tab npc-on" data-tab="pages">
+                <div class="npc-card npc-notice" id="npcNotice" hidden><span>Nothing is connected yet, so the pages only show titles from your library.</span><button is="emby-button" type="button" id="npcConnect" class="raised emby-button npc-round npc-green"><span>Connect Seerr or a key</span></button></div>
+                <section class="npc-card">
+                <h2>Network pages</h2>
+                <div class="fieldDescription">Each TV network and streaming platform gets a page with what's featured, new and popular there, and your own titles from it. People see changes the next time they load Jellyfin.</div>
                 <label class="checkboxContainer">
                     <input is="emby-checkbox" type="checkbox" id="Enabled" />
                     <span>Show network pages</span>
                 </label>
-
-                <h2 class="sectionTitle">New and popular titles</h2>
-                <div class="fieldDescription">Set up one of these, or both. Without either, the pages only show titles from your library.</div>
-                <h3>Streaming Availability</h3>
-                <div class="fieldDescription">Lists what each streaming platform really added, and the platform's own top list (Netflix, Prime Video, Disney+, Apple TV+, HBO Max and Crunchyroll). Get a free key at <a is="emby-linkbutton" class="button-link" href="https://developers.movieofthenight.com/" target="_blank" rel="noopener noreferrer">developers.movieofthenight.com</a>.</div>
+                </section>
+                <section class="npc-card">
+                <h2>Look</h2>
+                <div class="selectContainer">
+                    <select is="emby-select" id="Look" label="Colours">
+                        <option value="network">Each network's own colour</option>
+                        <option value="theme">Same as the rest of Jellyfin</option>
+                    </select>
+                </div>
+                <div class="selectContainer">
+                    <select is="emby-select" id="Cards" label="Titles in the rows">
+                        <option value="poster">Posters</option>
+                        <option value="wide">Wide pictures</option>
+                    </select>
+                </div>
+                </section>
+                <section class="npc-card">
+                <h2>Rows on each page</h2>
+                <div class="fieldDescription">Tick the rows you want. The order here is the order on the page.</div>
+                <div class="npc-list npc-rows" id="npcRows"></div>
+                </section>
+                <section class="npc-card">
+                <h2>Titles you don't have</h2>
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="ShowMissing" />
+                    <span>Also show titles that aren't in the library</span>
+                </label>
+                <div class="fieldDescription">People with a parental rating limit, tag limits or blocked unrated items never see these. Limiting someone to certain libraries isn't enough.</div>
+                <div id="npcRequests">
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="AllowRequests" />
+                    <span>Let people request those titles in Seerr</span>
+                </label>
+                <div class="fieldDescription">Requests are made with each person's own Seerr account, so their limits and your approval rules apply.</div>
+                </div>
+                </section>
+            </div>
+            <div class="npc-tab" data-tab="networks">
+                <section class="npc-card">
+                <h2>Which networks get a page</h2>
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="ShowKnown" />
+                    <span>Also list well-known networks you have nothing from</span>
+                </label>
+                <div class="fieldDescription">Their pages show what's new and popular there. Needs Seerr or a Streaming Availability key. British and Canadian channels are listed when your country is GB or CA.</div>
                 <div class="inputContainer">
-                    <input is="emby-input" type="password" id="StreamingApiKey" label="API key" autocomplete="new-password" />
+                    <input is="emby-input" type="number" id="MinShows" label="Shows a lesser-known network needs to get a page by itself" min="1" max="1000" />
+                    <div class="fieldDescription">Well-known networks get one as soon as you have a show from them.</div>
+                </div>
+                </section>
+                <section class="npc-card">
+                <h2>Your networks</h2>
+                <div class="fieldDescription">The order here is also the order in the side menu and at the top of the pages. The pencil changes a network's name, colour and logo.</div>
+                <div class="npc-tools">
+                    <input type="search" id="npcFind" placeholder="Find a network" aria-label="Find a network" autocomplete="off" />
+                    <button is="emby-button" type="button" id="npcSort" class="raised emby-button npc-round"><span>Sort by number of shows</span></button>
+                </div>
+                <div class="npc-list" id="npcNets"></div>
+                <div class="fieldDescription" id="npcNone" hidden>No network has that name.</div>
+                <div class="npc-buttons"><button is="emby-button" type="button" id="npcOthers" class="raised emby-button npc-round"><span></span></button></div>
+                </section>
+            </div>
+            <div class="npc-tab" data-tab="menu">
+                <section class="npc-card">
+                <h2>Side menu</h2>
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="ShowInMenu" />
+                    <span>Show networks in the side menu</span>
+                </label>
+                <div id="npcMenuMore">
+                <div class="inputContainer">
+                    <input is="emby-input" type="text" id="MenuTitle" label="Heading" maxlength="40" />
                 </div>
                 <div class="inputContainer">
-                    <input is="emby-input" type="number" id="StreamingMonthlyLimit" label="Requests your plan allows each month" min="0" max="10000000" />
-                    <div class="fieldDescription" id="npcUsage"></div>
+                    <input is="emby-input" type="number" id="MenuCount" label="How many networks to list" min="0" max="50" />
+                    <div class="fieldDescription">The first ones from the Networks tab, followed by a link to all networks.</div>
                 </div>
-                <div class="npc-buttons"><button is="emby-button" type="button" id="npcTestStreaming" class="raised emby-button npc-round"><span>Test the key</span></button></div>
-                <div class="npc-result" id="npcStreamingResult" role="status"></div>
-
-                <h3>Seerr</h3>
-                <div class="fieldDescription">Used for TV networks and for rows the key above can't fill (by release date and popularity), and for requesting titles you don't have.</div>
+                </div>
+                </section>
+            </div>
+            <div class="npc-tab" data-tab="sources">
+                <p class="fieldDescription npc-lead">New and popular titles come from here. Set up one of these, or both. Without either, the pages only show titles from your library.</p>
+                <section class="npc-card">
+                <h2>Seerr</h2>
+                <div class="fieldDescription">Used for TV networks and for rows Streaming Availability can't fill (by release date and popularity), and for requesting titles you don't have.</div>
                 <div class="selectContainer">
                     <select is="emby-select" id="SeerrSourcePluginId" label="Take the address and key from"></select>
                 </div>
@@ -77,69 +178,37 @@
                 </div>
                 <div class="npc-buttons"><button is="emby-button" type="button" id="npcTestSeerr" class="raised emby-button npc-round"><span>Test Seerr</span></button></div>
                 <div class="npc-result" id="npcSeerrResult" role="status"></div>
-
+                </section>
+                <section class="npc-card">
+                <h2>Streaming Availability</h2>
+                <div class="fieldDescription">Lists what each streaming platform really added, and the platform's own top list (Netflix, Prime Video, Disney+, Apple TV+, HBO Max and Crunchyroll). Get a free key at <a is="emby-linkbutton" class="button-link" href="https://developers.movieofthenight.com/" target="_blank" rel="noopener noreferrer">developers.movieofthenight.com</a>.</div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="password" id="StreamingApiKey" label="API key" autocomplete="new-password" />
+                </div>
+                <div class="inputContainer">
+                    <input is="emby-input" type="number" id="StreamingMonthlyLimit" label="Requests your plan allows each month" min="0" max="10000000" />
+                    <div class="fieldDescription" id="npcUsage"></div>
+                </div>
+                <div class="npc-buttons"><button is="emby-button" type="button" id="npcTestStreaming" class="raised emby-button npc-round"><span>Test the key</span></button></div>
+                <div class="npc-result" id="npcStreamingResult" role="status"></div>
+                </section>
+                <section class="npc-card">
+                <h2>Country</h2>
                 <div class="inputContainer">
                     <input is="emby-input" type="text" id="Country" label="Country" maxlength="2" />
                     <div class="fieldDescription">Two letters, such as US or GB. Platforms have different titles in each country.</div>
                 </div>
-                <label class="checkboxContainer">
-                    <input is="emby-checkbox" type="checkbox" id="ShowMissing" />
-                    <span>Also show titles that aren't in the library</span>
-                </label>
-                <div class="fieldDescription">People with a parental rating limit, tag limits or blocked unrated items never see these. Limiting someone to certain libraries isn't enough.</div>
-                <label class="checkboxContainer">
-                    <input is="emby-checkbox" type="checkbox" id="AllowRequests" />
-                    <span>Let people request those titles in Seerr</span>
-                </label>
-                <div class="fieldDescription">Requests are made with each person's own Seerr account, so their limits and your approval rules apply.</div>
-
-                <h2 class="sectionTitle">Look</h2>
-                <div class="selectContainer">
-                    <select is="emby-select" id="Look" label="Colours">
-                        <option value="network">Each network's own colour</option>
-                        <option value="theme">Same as the rest of Jellyfin</option>
-                    </select>
-                </div>
-                <div class="selectContainer">
-                    <select is="emby-select" id="Cards" label="Titles in the rows">
-                        <option value="poster">Posters</option>
-                        <option value="wide">Wide pictures</option>
-                    </select>
-                </div>
-                <div class="fieldDescription">Rows on each page, from top to bottom:</div>
-                <div class="npc-list npc-rows" id="npcRows"></div>
-
-                <h2 class="sectionTitle">Side menu</h2>
-                <label class="checkboxContainer">
-                    <input is="emby-checkbox" type="checkbox" id="ShowInMenu" />
-                    <span>Show networks in the side menu</span>
-                </label>
-                <div class="inputContainer">
-                    <input is="emby-input" type="text" id="MenuTitle" label="Heading" maxlength="40" />
-                </div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="number" id="MenuCount" label="How many networks to list" min="0" max="50" />
-                    <div class="fieldDescription">The first ones from the list below, followed by a link to all networks.</div>
-                </div>
-
-                <h2 class="sectionTitle">Networks</h2>
-                <label class="checkboxContainer">
-                    <input is="emby-checkbox" type="checkbox" id="ShowKnown" />
-                    <span>Also list well-known networks you have nothing from</span>
-                </label>
-                <div class="fieldDescription">Their pages show what's new and popular there. Needs Seerr or a Streaming Availability key. British and Canadian channels are listed when your country is GB or CA.</div>
-                <div class="inputContainer">
-                    <input is="emby-input" type="number" id="MinShows" label="Shows a lesser-known network needs to get a page by itself" min="1" max="1000" />
-                    <div class="fieldDescription">Well-known networks get one as soon as you have a show from them.</div>
-                </div>
-                <div class="npc-buttons"><button is="emby-button" type="button" id="npcSort" class="raised emby-button npc-round"><span>Sort by number of shows</span></button></div>
-                <div class="npc-list" id="npcNets"></div>
-                <div class="npc-buttons"><button is="emby-button" type="button" id="npcOthers" class="raised emby-button npc-round"><span></span></button></div>
-
-                <div style="margin-top:2em">
-                    <button is="emby-button" type="submit" class="raised button-submit block emby-button npc-round npc-green"><span>Save</span></button>
-                    <button is="emby-button" type="button" id="npcRefresh" class="raised block emby-button npc-round"><span>Fetch new and popular titles again</span></button>
-                </div>
+                </section>
+                <section class="npc-card">
+                <h2>Fetched titles</h2>
+                <div class="fieldDescription">Pages keep what they fetched for a while. This makes each one fetch its titles again.</div>
+                <div class="npc-buttons"><button is="emby-button" type="button" id="npcRefresh" class="raised emby-button npc-round"><span>Fetch titles again</span></button></div>
+                </section>
+            </div>
+            <div id="npcSave">
+                <button is="emby-button" type="submit" class="raised button-submit emby-button npc-round npc-green"><span>Save</span></button>
+                <span id="npcDirty" role="status" hidden>You have unsaved changes.</span>
+            </div>
             </form>
         </div>
     </div>
@@ -192,6 +261,7 @@
                 if (to < 0 || to >= list.length) return;
                 list.splice(from, 1);
                 list.splice(to, 0, item);
+                setDirty(true);
                 draw();
             }
 
@@ -199,15 +269,23 @@
 
             function drawNets() {
                 var box = $('npcNets');
-                box.replaceChildren();
-                var quiet = nets.filter(isQuiet).length;
-                nets.forEach(function (n) { if (others || !isQuiet(n)) box.appendChild(netRow(n)); });
+                var quiet = nets.filter(isQuiet).length, listed = nets.filter(isListed);
+                box.replaceChildren.apply(box, listed.map(netRow));
+                $('npcNone').hidden = !!listed.length || !find();
                 $('npcOthers').querySelector('span').textContent = others ? 'Hide networks without a page' : 'Show ' + quiet + ' more networks';
-                $('npcOthers').style.display = quiet || others ? '' : 'none';
+                $('npcOthers').style.display = !find() && (quiet || others) ? '' : 'none';
             }
 
             // Networks without a page that nobody changed anything about.
             function isQuiet(n) { return !n.visible && !n.changed; }
+
+            function find() { return $('npcFind').value.trim().toLowerCase(); }
+
+            // Finding a network looks through all of them, also the ones without a page.
+            function isListed(n) {
+                var text = find();
+                return text ? (n.name + '\n' + n.Name + '\n' + n.names.join('\n')).toLowerCase().indexOf(text) >= 0 : others || !isQuiet(n);
+            }
 
             function netRow(n) {
                 var face = el('span', { 'class': 'npc-face' });
@@ -221,11 +299,11 @@
                 var show = el('select', { 'aria-label': 'Page for ' + n.name, change: function () { n.Show = show.value; changed(); row.classList.toggle('npc-hidden', n.Show === 'no'); } }, [
                     el('option', { value: 'auto', text: 'Automatic' + (n.show === 'auto' ? (n.visible ? ' (shown)' : ' (not shown)') : '') }), el('option', { value: 'yes', text: 'Always show' }), el('option', { value: 'no', text: 'Never show' })]);
                 show.value = n.Show;
-                function changed() { n.changed = true; }
+                function changed() { n.changed = true; setDirty(true); }
                 function shift(by) {
                     ownOrder = true;
                     // Past the networks that aren't listed right now.
-                    var listed = nets.filter(function (x) { return others || !isQuiet(x); });
+                    var listed = nets.filter(isListed);
                     var other = listed[listed.indexOf(n) + by];
                     if (other) move(nets, n, nets.indexOf(other) - nets.indexOf(n), drawNets);
                 }
@@ -272,7 +350,21 @@
                 }));
             }
 
-            function drawSource() { $('npcSeerrOwn').style.display = $('SeerrSourcePluginId').value ? 'none' : ''; }
+            // Hides the settings that do nothing with what's chosen above them.
+            function sync() {
+                $('npcSeerrOwn').hidden = !!$('SeerrSourcePluginId').value;
+                $('npcMenuMore').hidden = !$('ShowInMenu').checked;
+                $('npcRequests').hidden = !$('ShowMissing').checked;
+            }
+
+            function setDirty(on) { $('npcDirty').hidden = !on; }
+
+            function openTab(name) {
+                ['#npcTabs button', '.npc-tab'].forEach(function (q) {
+                    page.querySelectorAll(q).forEach(function (x) { x.classList.toggle('npc-on', x.getAttribute('data-tab') === name); });
+                });
+                page.querySelector('#npcTabs .npc-on').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            }
 
             function read() {
                 var c = Object.assign({}, config);
@@ -299,7 +391,8 @@
                     CHECKS.forEach(function (k) { $(k).checked = !!config[k]; });
                     TEXTS.forEach(function (k) { $(k).value = config[k] || ''; });
                     Object.keys(NUMBERS).forEach(function (k) { $(k).value = config[k]; });
-                    drawSource();
+                    sync();
+                    $('npcNotice').hidden = !!(config.StreamingApiKey || config.SeerrSourcePluginId || config.SeerrUrl && config.SeerrApiKey);
                     $('npcUsage').textContent = state.streamingUsed + ' used this month. With ' + state.streamingNetworks + (state.streamingNetworks === 1 ? ' streaming platform' : ' streaming platforms') + ', pages refresh ' + (state.streamingDays <= 1 ? 'once a day' : 'every ' + state.streamingDays + ' days') + ' to stay under the limit. 0 means no limit.';
                     var set = {};
                     (config.Networks || []).forEach(function (n) { set[n.Key.toLowerCase()] = n; });
@@ -313,6 +406,7 @@
                     rows = on.concat(Object.keys(ROWS).filter(function (r) { return on.indexOf(r) < 0; })).map(function (r) { return { name: r, on: on.indexOf(r) >= 0 }; });
                     drawRows();
                     drawNets();
+                    setDirty(false);
                     Dashboard.hideLoadingMsg();
                 }).catch(function (e) {
                     console.error('Network Pages settings', e);
@@ -330,11 +424,22 @@
 
             $('npcTestStreaming').addEventListener('click', function () { test('Admin/TestStreaming', 'npcStreamingResult'); });
             $('npcTestSeerr').addEventListener('click', function () { test('Admin/TestSeerr', 'npcSeerrResult'); });
-            $('SeerrSourcePluginId').addEventListener('change', drawSource);
+            page.querySelectorAll('#npcTabs button').forEach(function (b) { b.addEventListener('click', function () { openTab(b.getAttribute('data-tab')); }); });
+            $('npcConnect').addEventListener('click', function () { openTab('sources'); });
+            ['input', 'change'].forEach(function (type) {
+                $('npcForm').addEventListener(type, function (e) { if (e.target.id !== 'npcFind') { setDirty(true); sync(); } });
+            });
+            // The browser won't save while a field is wrong, and can't point at one on another tab, so open that tab first.
+            $('npcForm').addEventListener('invalid', function (e) {
+                if (!page.querySelector('.npc-tab.npc-on :invalid')) openTab(e.target.closest('.npc-tab').getAttribute('data-tab'));
+            }, true);
+            $('npcFind').addEventListener('input', drawNets);
+            $('npcFind').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
             $('npcOthers').addEventListener('click', function () { others = !others; drawNets(); });
             $('npcSort').addEventListener('click', function () {
                 ownOrder = false;
                 nets.sort(function (a, b) { return b.shows - a.shows || a.name.localeCompare(b.name); });
+                setDirty(true);
                 drawNets();
             });
             $('npcRefresh').addEventListener('click', function () {
@@ -342,8 +447,8 @@
             });
             $('npcForm').addEventListener('submit', function (e) {
                 e.preventDefault();
-                if (!rows.some(function (r) { return r.on; })) { Dashboard.alert('Choose at least one row for the pages.'); return false; }
-                if (!/^[a-z]{2}$/i.test($('Country').value.trim())) { Dashboard.alert('The country is two letters, such as US.'); return false; }
+                if (!rows.some(function (r) { return r.on; })) { openTab('pages'); Dashboard.alert('Choose at least one row for the pages.'); return false; }
+                if (!/^[a-z]{2}$/i.test($('Country').value.trim())) { openTab('sources'); Dashboard.alert('The country is two letters, such as US.'); return false; }
                 Dashboard.showLoadingMsg();
                 ApiClient.updatePluginConfiguration(pluginId, read()).then(function (r) {
                     Dashboard.processPluginConfigurationUpdateResult(r);

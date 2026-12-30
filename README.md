@@ -26,7 +26,7 @@ Without either, the pages show titles from your library only.
 
 1. In Jellyfin, open **Dashboard → Plugins → Manage Repositories** and add `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json`.
 2. Install **Network Pages** from the catalog and restart Jellyfin.
-3. Open **Dashboard → Plugins → Network Pages**. Enter the Streaming Availability key, choose where the Seerr address and key come from, and press the test buttons.
+3. Open **Dashboard → Plugins → Network Pages**. On the **Connections** tab, choose where the Seerr address and key come from (another plugin that has them, or type them), enter the Streaming Availability key, and press the test buttons.
 4. Reload Jellyfin in the browser.
 
 ## Where the titles come from
