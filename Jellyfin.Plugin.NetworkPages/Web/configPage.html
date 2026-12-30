@@ -188,6 +188,23 @@
                     </select>
                 </div>
                 </section>
+                <section class="npc-card" id="npcHome" hidden>
+                <h2>Home screen</h2>
+                <div class="fieldDescription">Other add-ons have a row of networks too. A row that opens your network pages can take its place.</div>
+                <div id="npcKefin">
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="ReplaceKefinTweaksRows" />
+                    <span>Replace KefinTweaks' network row</span>
+                </label>
+                <div class="fieldDescription">In its rows that also have film companies, the networks open their page.</div>
+                </div>
+                <div id="npcEnhanced">
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="ReplaceJellyfinEnhancedRows" />
+                    <span>Replace the network row in Jellyfin Enhanced's Recommendations</span>
+                </label>
+                </div>
+                </section>
                 <section class="npc-card">
                 <h2>Rows on each page</h2>
                 <div class="fieldDescription">Tick the rows you want. The order here is the order on the page.</div>
@@ -321,7 +338,7 @@
         (function () {
             var pluginId = 'c22e8b9d-6165-4acf-9e3e-a814915ccba3';
             var page = document.querySelector('#NetworkPagesConfig');
-            var CHECKS = ['Enabled', 'ShowKnown', 'ShowMissing', 'AllowRequests', 'ShowInMenu', 'MenuNested'];
+            var CHECKS = ['Enabled', 'ShowKnown', 'ShowMissing', 'AllowRequests', 'ShowInMenu', 'MenuNested', 'ReplaceKefinTweaksRows', 'ReplaceJellyfinEnhancedRows'];
             var TEXTS = ['StreamingApiKey', 'SeerrUrl', 'SeerrApiKey', 'Country', 'Look', 'Cards', 'MenuTitle', 'SeerrSourcePluginId'];
             var NUMBERS = { StreamingMonthlyLimit: 1000, MenuCount: 5, MinShows: 3 };
             var ROWS = { featured: 'Featured', 'new': 'New', popular: 'Popular', library: 'In your library' };
@@ -457,6 +474,10 @@
             // Hides the settings that do nothing with what's chosen above them.
             function sync() {
                 $('npcSeerrOwn').hidden = !!$('SeerrSourcePluginId').value;
+                // Only the add-ons that are here. Both put themselves in every page of Jellyfin, this one included.
+                $('npcKefin').hidden = !window.KefinTweaksConfig;
+                $('npcEnhanced').hidden = !window.JellyfinEnhanced;
+                $('npcHome').hidden = $('npcKefin').hidden && $('npcEnhanced').hidden;
                 $('npcMenuMore').hidden = !$('ShowInMenu').checked;
                 $('npcRequests').hidden = !$('ShowMissing').checked;
             }

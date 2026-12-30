@@ -58,10 +58,10 @@ img.np-dark { filter: invert(1); }
 .np-row { margin-top: 2em; position: relative; }
 .np-head { display: flex; align-items: center; gap: 1em; flex-wrap: wrap; padding: 0 var(--np-edge); margin-bottom: .7em; }
 .np-head h2 { margin: 0; font-size: 1.4em; font-weight: 600; flex: 1 1 auto; }
-#np .np-arrow { width: 2.4em; height: 2.4em; border: 0; border-radius: 50%; background: rgba(255,255,255,.1); padding: 0; display: grid; place-items: center; }
-#np .np-arrow:hover { background: rgba(255,255,255,.24); }
-#np .np-arrow:disabled { opacity: .3; cursor: default; }
-@media (hover: none) { #np .np-arrow { display: none; } }
+#np .np-arrow, .np-home .np-arrow { width: 2.4em; height: 2.4em; border: 0; border-radius: 50%; background: rgba(255,255,255,.1); padding: 0; display: grid; place-items: center; }
+#np .np-arrow:hover, .np-home .np-arrow:hover { background: rgba(255,255,255,.24); }
+#np .np-arrow:disabled, .np-home .np-arrow:disabled { opacity: .3; cursor: default; }
+@media (hover: none) { #np .np-arrow, .np-home .np-arrow { display: none; } }
 .np-strip { display: flex; gap: 1em; overflow-x: auto; padding: .4em var(--np-edge); scroll-padding: 0 var(--np-edge); scroll-snap-type: x proximity; scrollbar-width: none; }
 .np-strip::-webkit-scrollbar { display: none; }
 .np-strip > * { flex: none; width: clamp(7.8rem, 12.2vw, 12rem); scroll-snap-align: start; }
@@ -82,10 +82,10 @@ img.np-dark { filter: invert(1); }
 .np-tools { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; }
 #np .np-tab { height: 2.4em; padding: 0 1.1em; border: 0; border-radius: 2em; background: rgba(255,255,255,.09); }
 .np-line { flex: none; width: 1px; height: 1.6em; background: rgba(255,255,255,.25); }
-#np .np-open-section { display: inline-flex; align-items: center; gap: .15em; border-radius: 8px; }
-#np .np-open-section .np-icon { opacity: .6; transition: transform .15s, opacity .15s; }
-#np .np-open-section:hover .np-icon { opacity: 1; transform: translateX(.2em); }
-[dir=rtl] #np .np-open-section .np-icon, [dir=rtl] #np .np-more-featured .np-icon { scale: -1 1; }
+#np .np-open-section, .np-home .np-open-section { display: inline-flex; align-items: center; gap: .15em; border-radius: 8px; }
+#np .np-open-section .np-icon, .np-home .np-open-section .np-icon { opacity: .6; transition: transform .15s, opacity .15s; }
+#np .np-open-section:hover .np-icon, .np-home .np-open-section:hover .np-icon { opacity: 1; transform: translateX(.2em); }
+[dir=rtl] .np-open-section .np-icon, [dir=rtl] #np .np-more-featured .np-icon { scale: -1 1; }
 #np .np-more-featured { position: absolute; z-index: 2; top: 1.1em; inset-inline-end: 1.2em; display: flex; align-items: center; gap: .1em; height: 2.4em; padding: 0 .7em 0 1.1em; border-radius: 2em; background: rgba(0,0,0,.6); font-weight: 600; }
 #np .np-more-featured:hover { background: rgba(0,0,0,.85); }
 .np-filters { padding: 0 var(--np-edge); margin-bottom: 1em; }
@@ -112,6 +112,20 @@ img.np-dark { filter: invert(1); }
 .np-face img.np-art { padding: 14% 17%; filter: drop-shadow(0 1px 5px rgba(0,0,0,.3)); }
 .np-face img.np-art.np-dark { filter: invert(1); }
 .np-face img.np-fill { object-fit: cover; padding: 0; }
+
+/* The row on the home screen, in place of KefinTweaks' and Jellyfin Enhanced's */
+html.np-for-kefin [data-section-id="popularTVStudios"], html.np-for-kefin [data-section-id="popularTVNetworks"], .je-recommendations-section:has(+ .np-home) { display: none !important; }
+.np-home { --np-c: #00a4dc; --np-edge: max(env(safe-area-inset-left), 3.3%); --np-round: .8em; }
+.np-home * { box-sizing: border-box; }
+.np-home a { color: inherit; text-decoration: none; }
+.np-home button { font: inherit; color: inherit; cursor: pointer; }
+.np-home .np-strip > * { width: clamp(9rem, 15vw, 14.5rem); }
+.np-home .np-tile { display: block; }
+.np-home.np-row { margin-block: 0 1.4em; }
+.np-home .np-head h2 { font-size: 1.5em; font-weight: inherit; }
+.np-home :focus-visible { outline: none; }
+.np-home h2 a:focus-visible, .np-home button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.np-face.np-face-all { background: rgba(128,128,128,.25); }
 
 /* Title window */
 .np-dialog { --np-c: #00a4dc; position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; padding: 1em; background: rgba(0,0,0,.72); color: #fff; font-size: 1rem; }
