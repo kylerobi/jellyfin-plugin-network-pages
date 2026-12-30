@@ -154,8 +154,10 @@
 
     function server() { var a = api(); return a ? a.serverId() : ''; }
 
-    function networkHref(network, category) {
-        return '#/list?' + (network.studioIds.length ? 'studioId=' + network.studioIds[0] : 'type=nextup') + '&serverId=' + server() + '&network=' + encodeURIComponent(network.key) + (category ? '&category=' + category : '');
+    // "choices" is a category, or the page of a section with what is chosen there: { section: 'new', type: 'tv' }.
+    function networkHref(network, choices) {
+        return '#/list?' + (network.studioIds.length ? 'studioId=' + network.studioIds[0] : 'type=nextup') + '&serverId=' + server() + '&network=' + encodeURIComponent(network.key) + (typeof choices === 'string' ? '&category=' + choices
+            : choices ? Object.keys(choices).map(function (k) { return choices[k] ? '&np-' + k + '=' + encodeURIComponent(choices[k]) : ''; }).join('') : '');
     }
 
     function allHref() { return '#/list?type=nextup&serverId=' + server() + '&networks=all'; }
@@ -172,6 +174,15 @@
     }
 
     function wantedCategory() { return (/[?&]category=([a-z-]+)/.exec(location.hash) || [])[1] || ''; }
+
+    // The page of a section and what is chosen there, from the address, so that going back to it keeps the filters. Null when it's another page.
+    function wantedSection() {
+        var params = new URLSearchParams(location.hash.slice(location.hash.indexOf('?') + 1));
+        if (!SECTIONS[params.get('np-section')]) return null;
+        var found = {};
+        ['section', 'by', 'type', 'category', 'days', 'have', 'sort'].forEach(function (k) { found[k] = params.get('np-' + k) || ''; });
+        return found;
+    }
 
     // ---- Cards ----
 
@@ -251,10 +262,15 @@
         return [back, on];
     }
 
-    function row(heading, cards) {
+    function row(heading, cards, href) {
         if (!cards.length) return null;
         var strip = h('div', { 'class': 'np-strip' }, cards);
-        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: heading }), arrows(strip, heading)), strip);
+        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, title(heading, href), arrows(strip, heading)), strip);
+    }
+
+    // A section's heading, which opens its own page.
+    function title(heading, href) {
+        return h('h2', {}, href ? h('a', { 'class': 'np-open-section', href: href }, heading, icon('right')) : heading);
     }
 
     // A line of links to choose from, scrolled to the chosen one once it is on the page.
@@ -279,7 +295,7 @@
         return bar(nav, 'networks');
     }
 
-    function hero(titles, page) {
+    function hero(titles, page, href) {
         clearInterval(slideTimer);
         if (!titles.length) return null;
         var now = 0;
@@ -304,7 +320,7 @@
         var dots = titles.length > 1 ? h('div', { 'class': 'np-dots' }, titles.map(function (t, i) {
             return h('button', { type: 'button', 'aria-label': 'Show ' + t.name, on: { click: function () { go(i); start(); } } });
         })) : null;
-        var box = h('section', { 'class': 'np-hero', 'aria-label': 'Featured' }, slides, dots);
+        var box = h('section', { 'class': 'np-hero', 'aria-label': 'Featured' }, slides, href && h('a', { 'class': 'np-more-featured', href: href }, 'Featured', icon('right')), dots);
         function go(i) {
             now = i;
             slides.forEach(function (s, n) { s.classList.toggle('np-on', n === i); });
@@ -324,7 +340,7 @@
         return box;
     }
 
-    function library(network, category) {
+    function library(network, category, href) {
         if (!network.studioIds.length || (category && !category.have)) return null;
         var STEP = 48;
         var kind = 'Series,Movie', order = 'SortName', loaded = 0, turn = 0;
@@ -360,7 +376,7 @@
             });
         }
         load();
-        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: (category ? category.name + ' from ' : '') + network.name + ' in your library' }), h('div', { 'class': 'np-tools' }, tabs, sort)), grid, foot);
+        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, title((category ? category.name + ' from ' : '') + network.name + ' in your library', href), h('div', { 'class': 'np-tools' }, tabs, sort)), grid, foot);
     }
 
     // Without a source for the platform's own lists, the rows are filled from the library.
@@ -377,6 +393,7 @@
         ]).then(function (all) {
             if (!page.new.length) page.newSource = 'library';
             if (!page.popular.length) page.popularSource = 'library';
+            if (!page.featured.length) page.featuredSource = 'library';
             page.new = all[0]; page.popular = all[1]; page.featured = all[2];
             return page;
         });
@@ -402,64 +419,174 @@
         });
     }
 
-    function categories(network, page, current) {
-        if (!page.categories.length) return null;
-        var nav = h('nav', { 'class': 'np-switch np-cats', 'aria-label': 'Choose a category' },
-            h('a', { 'class': 'np-tab', href: networkHref(network), 'aria-current': current ? null : 'page', text: 'Overview' }),
-            page.categories.map(function (c) { return h('a', { 'class': 'np-tab', href: networkHref(network, c.key), 'aria-current': c === current ? 'page' : null, text: c.name }); }));
-        return bar(nav, 'categories');
+    // The pages of the sections, in the order the administrator chose.
+    var SECTIONS = { featured: 'Featured', 'new': 'New', popular: 'Popular', library: 'Library' };
+
+    // Null when the section has nothing for a page of its own.
+    function sectionHref(network, page, name) {
+        var there = name === 'library' ? network.studioIds.length : name === 'featured' ? page.featured.length && page.featuredSource !== 'library' : page[name].length;
+        return there && page.order.indexOf(name) >= 0 ? networkHref(network, { section: name }) : null;
     }
 
-    // A category: the network's titles page by page, then the library's.
-    function browse(network, page, category) {
-        var sort = 'popular', number = 0, turn = 0, seen = {};
+    function categories(network, page, current, section) {
+        function link(name, href, on) { return h('a', { 'class': 'np-tab', href: href, 'aria-current': on ? 'page' : null, text: name }); }
+        var sections = page.order.map(function (name) { var href = sectionHref(network, page, name); return href && link(SECTIONS[name], href, name === section); }).filter(Boolean);
+        if (!page.categories.length && !sections.length) return null;
+        var nav = h('nav', { 'class': 'np-switch np-cats', 'aria-label': 'Choose a section or category' }, link('Overview', networkHref(network), !current && !section), sections,
+            page.categories.length ? h('span', { 'class': 'np-line', 'aria-hidden': 'true' }) : null,
+            page.categories.map(function (c) { return link(c.name, networkHref(network, c.key), c === current); }));
+        return bar(nav, 'sections and categories');
+    }
+
+    // Titles that come page by page. "ask" gets a page and answers with { titles, next }, "next" being the page after it, or null.
+    function pager(page, ask, showDate, nothing) {
+        var number = 1, turn = 0, seen = {}, fresh = true;
         var list = { featured: [], 'new': [], popular: [], canRequest: page.canRequest };
+        var wait = h('div', { 'class': 'np-wait', role: 'status', 'aria-label': 'Loading' });
         var grid = h('div', { 'class': 'np-grid' });
         var note = h('p', { 'class': 'np-note', role: 'status' });
         var more = h('button', { 'class': 'np-main', type: 'button', text: 'Show more', on: { click: load } });
         var foot = h('div', { 'class': 'np-more' }, more);
-        var order = h('select', { 'aria-label': 'Sort by', on: { change: function () { sort = order.value; number = 0; seen = {}; list.popular = []; load(); } } },
-            [['popular', 'Most popular'], ['new', 'Newest'], ['rated', 'Best rated']].map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
         function show(e, yes) { e.style.display = yes ? '' : 'none'; }
         function load() {
-            var mine = ++turn, first = !number;
+            var mine = ++turn, first = fresh;
             more.disabled = true;
             show(note, false);
             if (first) { grid.replaceChildren(); show(foot, false); show(wait, true); }
-            call('NetworkPages/Networks/' + encodeURIComponent(network.key) + '/Categories/' + category.key + '?page=' + (number + 1) + '&sort=' + sort).then(function (r) {
+            ask(number).then(function (r) {
                 if (mine !== turn) return;
-                number++;
                 var before = grid.childElementCount;
                 r.titles.forEach(function (t) {
-                    var id = t.type + ':' + t.id;
+                    var id = t.itemId || t.type + ':' + t.id;
                     if (seen[id]) return;
                     seen[id] = true;
                     list.popular.push(t);
-                    grid.appendChild(titleCard(t, list, sort === 'new', true));
+                    grid.appendChild(titleCard(t, list, showDate(), true));
                 });
+                fresh = false;
+                if (r.next) number = r.next;
                 show(wait, false);
-                show(foot, r.more);
+                show(foot, !!r.next);
                 more.disabled = false;
                 more.textContent = 'Show more';
                 // Someone who pressed the button with the keyboard goes on at the first new title.
                 if (!first && grid.children[before] && document.activeElement === document.body) grid.children[before].focus();
-                if (!grid.childElementCount) { note.textContent = r.more ? 'Nothing on this page. There may be more.' : 'There\'s nothing here right now.'; show(note, true); }
+                if (!grid.childElementCount) { note.textContent = r.next ? 'Nothing on this page. There may be more.' : nothing(); show(note, true); }
             }).catch(function (e) {
                 if (mine !== turn) return;
                 show(wait, false);
                 more.disabled = false;
                 more.textContent = first ? 'Try again' : 'Show more';
                 show(foot, true);
-                note.textContent = e.message;
+                note.textContent = e.message || 'These titles couldn\'t be loaded. Try again in a moment.';
                 show(note, true);
             });
         }
-        var wait = h('div', { 'class': 'np-wait', role: 'status', 'aria-label': 'Loading' });
-        load();
-        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: category.name + ' on ' + network.name }), h('div', { 'class': 'np-tools' }, order)), wait, grid, note, foot);
+        return { parts: [wait, grid, note, foot], restart: function () { number = 1; seen = {}; fresh = true; list.popular = []; load(); } };
     }
 
-    function drawNetwork(network, wantedCat) {
+    function choose(label, options, value, changed, key) {
+        var select = h('select', { 'aria-label': label, 'data-np-for': key, on: { change: function () { changed(select.value); } } }, options.map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+        select.value = value;
+        // An address that was typed or is old: the usual choice.
+        if (select.selectedIndex < 0) { select.selectedIndex = 0; changed(select.value, true); }
+        return select;
+    }
+
+    function own(page, section) { return section === 'library' || page[section + 'Source'] === 'library'; }
+
+    // The page of a section: all of it, with filters. Without a source for the platform's own lists it is the library's.
+    function sectionPage(network, page, chosen) {
+        var name = chosen.section, fromLibrary = own(page, name);
+        var added = page.newSource === 'streaming';
+        var heading = name === 'library' || (fromLibrary && name === 'popular') ? network.name + ' in your library' : fromLibrary ? 'New from ' + network.name + ' in your library' : SECTIONS[name] + ' on ' + network.name;
+        var tools = h('div', { 'class': 'np-tools np-filters', role: 'group', 'aria-label': 'Filters' });
+        var clear = h('button', { 'class': 'np-tab', type: 'button', text: 'Clear filters', on: { click: function () {
+            Object.keys(chosen).forEach(function (k) { if (k !== 'section') chosen[k] = ''; });
+            changed();
+            var first = tools.querySelector('button, select');
+            if (first) first.focus();
+        } } });
+        var titles = pager(page, fromLibrary ? askLibrary : askServer, function () { return name === 'new' && !fromLibrary && chosen.sort !== 'rated' && chosen.sort !== 'popular'; }, function () { return filtered() ? 'Nothing matches these filters.' : 'There\'s nothing here right now.'; });
+
+        function filtered() { return Object.keys(chosen).some(function (k) { return k !== 'section' && chosen[k]; }); }
+        function byRelease() { return name !== 'new' || !added || chosen.by === 'released'; }
+
+        function askServer(number) {
+            var query = 'page=' + number + (name === 'new' && byRelease() ? '&by=released' : '');
+            ['type', 'category', 'days', 'have', 'sort'].forEach(function (k) { if (chosen[k]) query += '&' + k + '=' + encodeURIComponent(chosen[k]); });
+            return call('NetworkPages/Networks/' + encodeURIComponent(network.key) + '/Sections/' + name + '?' + query);
+        }
+
+        function askLibrary(number) {
+            var STEP = 48, category = page.categories.filter(function (c) { return c.key === chosen.category; })[0];
+            var order = chosen.sort || (name === 'new' ? 'DateCreated' : name === 'popular' ? 'CommunityRating' : 'SortName');
+            return items({ StudioIds: network.studioIds.join('|'), Genres: category ? category.genres.join('|') : undefined, IncludeItemTypes: chosen.type === 'tv' ? 'Series' : chosen.type === 'movie' ? 'Movie' : 'Series,Movie',
+                SortBy: order === 'SortName' ? order : order + ',SortName', SortOrder: order === 'SortName' ? 'Ascending' : 'Descending', StartIndex: (number - 1) * STEP, Limit: STEP }).then(function (r) {
+                return { titles: r.Items.map(fromItem), next: number * STEP < r.TotalRecordCount ? number + 1 : null };
+            }, function () { throw new Error('These titles couldn\'t be loaded. Try again in a moment.'); });
+        }
+
+        function pick(key, label, options) { return choose(label, options, chosen[key], function (v, quiet) { chosen[key] = v; if (!quiet) changed(key); }, key); }
+
+        function drawTools(focus) {
+            var parts = [];
+            if (chosen.type !== 'tv' && chosen.type !== 'movie') chosen.type = '';
+            if (fromLibrary ? network.shows && network.movies : page.hasMovies) {
+                parts = [['', 'All'], ['tv', 'Shows'], ['movie', 'Movies']].map(function (t) {
+                    return h('button', { 'class': 'np-tab', type: 'button', 'data-np-type': t[0], 'aria-pressed': String(chosen.type === t[0]), text: t[1], on: { click: function () { chosen.type = t[0]; changed('type:' + t[0]); } } });
+                });
+            } else chosen.type = '';
+            if (!fromLibrary && name === 'new' && added && page.canSearch) parts.push(pick('by', 'New by', [['', 'Added to ' + network.name], ['released', 'Release date']]));
+            var cats = page.categories.filter(function (c) { return fromLibrary ? c.have : c.browse || added; });
+            if (cats.length) parts.push(pick('category', 'Category', [['', 'All categories']].concat(cats.map(function (c) { return [c.key, c.name]; }))));
+            if (fromLibrary) {
+                var orders = [['SortName', 'Name'], ['DateCreated', 'Recently added'], ['PremiereDate', 'Newest'], ['CommunityRating', 'Best rated']];
+                var usual = name === 'new' ? 1 : name === 'popular' ? 3 : 0;
+                orders.unshift(['', orders.splice(usual, 1)[0][1]]);
+                parts.push(pick('sort', 'Sort by', orders));
+            } else {
+                var release = byRelease();
+                if (!release) parts.push(pick('days', 'Added', [['', 'Last month'], ['14', 'Last 2 weeks'], ['7', 'Last week']]));
+                else if (page.canSearch) parts.push(pick('days', 'Released', [['', name === 'featured' ? 'Last 2 years' : 'Any time'], ['365', 'Last year'], ['90', 'Last 3 months'], ['30', 'Last month']]));
+                if (page.showsMissing) parts.push(pick('have', 'In your library', [['', 'All titles'], ['yes', 'In your library'], ['no', 'Not in your library']]));
+                parts.push(pick('sort', 'Sort by', name === 'new' ? [['', 'Newest'], ['rated', 'Best rated']].concat(release ? [['popular', 'Most popular']] : [])
+                    : [['', 'Most popular'], ['rated', 'Best rated']].concat(page.canSearch ? [['new', 'Newest']] : [])));
+            }
+            if (filtered()) parts.push(clear);
+            tools.replaceChildren.apply(tools, parts);
+            // The choices are drawn again, so the one that was used gets the focus back.
+            var again = focus && (tools.querySelector(focus.indexOf('type:') ? 'select[data-np-for="' + focus + '"]' : 'button[data-np-type="' + focus.slice(5) + '"]'));
+            if (again) again.focus();
+        }
+
+        function changed(key) {
+            // The periods and orders are others for another kind of new.
+            if (key === 'by') chosen.days = chosen.sort = '';
+            drawTools(key);
+            shown = pageId(network.key, '', chosen);
+            // The address keeps the choices, without a step back for each. Jellyfin isn't told, so it doesn't load anything.
+            history.replaceState(history.state, '', networkHref(network, chosen));
+            titles.restart();
+        }
+
+        drawTools();
+        titles.restart();
+        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: heading })), tools, titles.parts);
+    }
+
+    // A category: the network's titles page by page, then the library's.
+    function browse(network, page, category) {
+        var sort = 'popular';
+        var titles = pager(page, function (number) {
+            return call('NetworkPages/Networks/' + encodeURIComponent(network.key) + '/Categories/' + category.key + '?page=' + number + '&sort=' + sort).then(function (r) { return { titles: r.titles, next: r.more ? number + 1 : null }; });
+        }, function () { return sort === 'new'; }, function () { return 'There\'s nothing here right now.'; });
+        var order = choose('Sort by', [['popular', 'Most popular'], ['new', 'Newest'], ['rated', 'Best rated']], sort, function (v) { sort = v; titles.restart(); });
+        titles.restart();
+        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: category.name + ' on ' + network.name }), h('div', { 'class': 'np-tools' }, order)), titles.parts);
+    }
+
+    function drawNetwork(network, wantedCat, chosen) {
         clearInterval(slideTimer);
         var body = h('div', {}, h('div', { 'class': 'np-wait', role: 'status', 'aria-label': 'Loading' }));
         var nav = switcher(network);
@@ -469,24 +596,26 @@
         pageOf(network).then(function (page) {
             if (shown !== mine) return;
             var category = page.categories.filter(function (c) { return c.key === wantedCat; })[0];
-            var cats = categories(network, page, category);
+            var section = chosen && (own(page, chosen.section) ? network.studioIds.length : true) ? chosen : null;
+            var cats = categories(network, page, category, section && section.section);
+            function to(name) { return sectionHref(network, page, name); }
             var parts = {
-                featured: function () { return hero(page.featured, page); },
-                'new': function () { return row(page.newSource === 'library' ? 'New in your library' : page.newSource === 'tmdb' ? 'New releases' : 'New on ' + network.name, page.new.map(function (t) { return titleCard(t, page, true); })); },
-                popular: function () { return row(page.popularSource === 'library' ? 'Top rated in your library' : 'Popular on ' + network.name, page.popular.map(function (t) { return titleCard(t, page); })); },
-                library: function () { return library(network); }
+                featured: function () { return hero(page.featured, page, to('featured')); },
+                'new': function () { return row(page.newSource === 'library' ? 'New in your library' : page.newSource === 'tmdb' ? 'New releases' : 'New on ' + network.name, page.new.map(function (t) { return titleCard(t, page, true); }), to('new')); },
+                popular: function () { return row(page.popularSource === 'library' ? 'Top rated in your library' : 'Popular on ' + network.name, page.popular.map(function (t) { return titleCard(t, page); }), to('popular')); },
+                library: function () { return library(network, null, to('library')); }
             };
-            var drawn = category
+            var drawn = section ? [sectionPage(network, page, section)] : category
                 ? [category.browse && browse(network, page, category), library(network, category)].filter(Boolean)
                 : page.order.map(function (name) { return parts[name] && parts[name](); }).filter(Boolean);
             if (!drawn.length) drawn = [h('p', { 'class': 'np-note', text: 'There\'s nothing to show from ' + network.name + ' yet.' })];
-            body.replaceChildren.apply(body, [cats].concat(drawn, category && category.browse ? credit({ popularSource: 'tmdb' }) : credit(page)).filter(Boolean));
+            body.replaceChildren.apply(body, [cats].concat(drawn, category && category.browse ? credit({ popularSource: 'tmdb' }) : section ? !own(page, section.section) && credit({ newSource: page.newSource, popularSource: page.canSearch ? 'tmdb' : page.popularSource }) : credit(page)).filter(Boolean));
             if (cats) cats.toChosen();
         }).catch(function (e) {
             if (shown !== mine) return;
             body.replaceChildren(h('p', { 'class': 'np-note', role: 'alert', text: e.message }));
-            var own = library(network);
-            if (own) body.appendChild(own);
+            var ours = library(network);
+            if (ours) body.appendChild(ours);
         });
     }
 
@@ -620,9 +749,14 @@
 
     // ---- Opening and closing the page ----
 
+    function pageId(want, category, section) {
+        return want + (section ? '|' + JSON.stringify(section) : category ? '|' + category : '');
+    }
+
     function route() {
         var want = wanted();
-        var category = wantedCategory();
+        var section = wantedSection();
+        var category = section ? '' : wantedCategory();
         if (!want || !api()) { hide(); return; }
         if (!info) { refresh(); return; }
         if (!info.enabled) { hide(); return; }
@@ -632,7 +766,7 @@
             if (/[?&]studioId=/.test(location.hash)) { hide(); return; }
             want = '*';
         }
-        var id = network && category ? want + '|' + category : want;
+        var id = network ? pageId(want, category, section) : want;
         if (id === shown) return;
         closeDialog();
         shown = id;
@@ -650,7 +784,7 @@
         var height = Math.max(header ? header.offsetHeight : 0, bar ? bar.offsetHeight : 0);
         root.style.setProperty('--np-top', (height || 64) + 8 + 'px');
         document.documentElement.classList.add('np-open');
-        if (network) drawNetwork(network, category); else drawAll();
+        if (network) drawNetwork(network, category, section); else drawAll();
         window.scrollTo(0, 0);
     }
 

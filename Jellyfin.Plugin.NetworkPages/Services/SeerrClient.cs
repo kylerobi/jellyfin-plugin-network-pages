@@ -351,7 +351,10 @@ public class SeerrClient
             Image(r["backdropPath"], "w1280"),
             r["voteAverage"] is JsonValue v && v.TryGetValue<double>(out var rating) && rating > 0 ? Math.Round(rating, 1) : null,
             null,
-            string.IsNullOrEmpty(date) ? null : date);
+            string.IsNullOrEmpty(date) ? null : date)
+        {
+            Genres = (r["genreIds"] as JsonArray)?.Select(Number).OfType<int>().Select(g => g.ToString(CultureInfo.InvariantCulture)).ToArray()
+        };
     }
 
     /// <summary>TMDB can recolour logos. This is the white Seerr itself uses, and the only one asked for: browsers make it dark where needed.</summary>

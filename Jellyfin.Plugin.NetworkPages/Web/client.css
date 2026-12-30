@@ -81,6 +81,15 @@ img.np-dark { filter: invert(1); }
 .np-icon { width: 1.25em; height: 1.25em; fill: currentColor; display: block; flex: none; }
 .np-tools { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; }
 #np .np-tab { height: 2.4em; padding: 0 1.1em; border: 0; border-radius: 2em; background: rgba(255,255,255,.09); }
+.np-line { flex: none; width: 1px; height: 1.6em; background: rgba(255,255,255,.25); }
+#np .np-open-section { display: inline-flex; align-items: center; gap: .15em; border-radius: 8px; }
+#np .np-open-section .np-icon { opacity: .6; transition: transform .15s, opacity .15s; }
+#np .np-open-section:hover .np-icon { opacity: 1; transform: translateX(.2em); }
+[dir=rtl] #np .np-open-section .np-icon, [dir=rtl] #np .np-more-featured .np-icon { scale: -1 1; }
+#np .np-more-featured { position: absolute; z-index: 2; top: 1.1em; inset-inline-end: 1.2em; display: flex; align-items: center; gap: .1em; height: 2.4em; padding: 0 .7em 0 1.1em; border-radius: 2em; background: rgba(0,0,0,.6); font-weight: 600; }
+#np .np-more-featured:hover { background: rgba(0,0,0,.85); }
+.np-filters { padding: 0 var(--np-edge); margin-bottom: 1em; }
+.np-filters select { max-width: 100%; }
 #np .np-tab[aria-pressed=true] { background: var(--np-c); color: var(--np-on, #fff); }
 #np .np-tools select, #np .np-find { height: 2.4em; padding: 0 1em; border: 0; border-radius: 8px; background: rgba(255,255,255,.12); color: inherit; font: inherit; }
 #np .np-tools select option { background: #222; color: #fff; }

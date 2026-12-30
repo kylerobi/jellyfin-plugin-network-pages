@@ -15,6 +15,12 @@ public class NetworkPagesController : ControllerBase
 {
     private static readonly string[] AllRows = { "featured", "new", "popular", "library" };
 
+    /// <summary>Featured titles are from the last two years.</summary>
+    private const int FeaturedDays = 730;
+
+    /// <summary>The periods to choose from on the page of a section. 0 is everything.</summary>
+    private static readonly int[] Periods = { 0, 7, 14, 30, 90, 365, FeaturedDays };
+
     private readonly NetworkList _networks;
     private readonly PageSource _pages;
     private readonly LibraryMatcher _matcher;
@@ -131,6 +137,10 @@ public class NetworkPagesController : ControllerBase
             popular = rows.Popular.Select(shown).OfType<object>(),
             newSource = rows.NewSource,
             popularSource = rows.PopularSource,
+            // What the page of a section can choose from.
+            showsMissing = showMissing,
+            canSearch = (provider ?? tmdb) is not null,
+            hasMovies = rows.NewSource == "streaming" || provider is not null,
             canRequest = config.AllowRequests && showMissing && _seerr.IsSet(config),
             categories = Category.All
                 .Select(c => new { key = c.Key, name = c.Name, genres = c.Genres, have = have.GetValueOrDefault(c.Key), browse = provider is not null || (tmdb is not null && c.Shows is not null) })
@@ -167,6 +177,109 @@ public class NetworkPagesController : ControllerBase
             var (titles, more) = await _pages.BrowseAsync(network, wanted, sort, page, config, ct).ConfigureAwait(false);
             var shown = await MatchAsync(me, titles, true, config, ct).ConfigureAwait(false);
             return Ok(new { titles = titles.Select(shown).OfType<object>(), more });
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// One of a network's sections with more titles, and only the ones someone asked for. New titles are by when the platform added
+    /// them, or by release date. Popular and featured ones start with the platform's own list and go on with TMDB's popularity.
+    /// </summary>
+    /// <param name="have">"yes" for titles in the library, "no" for the others.</param>
+    [HttpGet("Networks/{key}/Sections/{section}")]
+    [Authorize]
+    public async Task<IActionResult> Section([FromRoute] string key, [FromRoute] string section, [FromQuery] string? by = null, [FromQuery] string? type = null, [FromQuery] string? category = null, [FromQuery] int days = 0, [FromQuery] string? sort = null, [FromQuery] string? have = null, [FromQuery] int page = 1, CancellationToken ct = default)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var config = Config;
+        if (!config.Enabled || Me is not { } me || section is not ("new" or "popular" or "featured"))
+        {
+            return NotFound();
+        }
+
+        var networks = _networks.ForUser(me, config);
+        if (networks.FirstOrDefault(n => n.Key.Equals(key, StringComparison.OrdinalIgnoreCase)) is not { } network)
+        {
+            return NotFound();
+        }
+
+        var wanted = string.IsNullOrEmpty(category) ? null : Category.ByKey(category);
+        if (page is < 1 or > PageSource.MaxPages || by is not (null or "" or "added" or "released") || sort is not (null or "" or "new" or "popular" or "rated") || !Periods.Contains(days)
+            || type is not (null or "" or "tv" or "movie") || have is not (null or "" or "yes" or "no") || (wanted is null && !string.IsNullOrEmpty(category)))
+        {
+            return BadRequest();
+        }
+
+        var usual = section == "new" ? "new" : "popular";
+        var filter = new SectionFilter(string.IsNullOrEmpty(type) ? null : type, wanted, days, string.IsNullOrEmpty(sort) ? usual : sort);
+        var showMissing = config.ShowMissing && !LibraryMatcher.IsRestricted(me);
+        var streaming = networks.Count(n => n.Service is not null);
+        List<Title> Choose(List<Title> titles)
+        {
+            if (string.IsNullOrEmpty(have) && showMissing)
+            {
+                return titles;
+            }
+
+            var owned = _matcher.Find(me, titles);
+            return titles.Where(t => owned.ContainsKey($"{t.Type}:{t.Id}") == (have != "no")).ToList();
+        }
+
+        async Task<IActionResult> Answer(List<Title> titles, int? next)
+            => Ok(new { titles = titles.Select(await MatchAsync(me, titles, showMissing, config, ct).ConfigureAwait(false)).OfType<object>(), next });
+
+        return await Readable(async () =>
+        {
+            if (section == "new" && by != "released")
+            {
+                var added = await _pages.AddedAsync(network, streaming, config, ct).ConfigureAwait(false);
+                var (part, rest) = PageSource.Cut(Choose(PageSource.Filter(added, filter)), page);
+                return await Answer(part, rest ? page + 1 : null).ConfigureAwait(false);
+            }
+
+            var search = showMissing && _seerr.IsSet(config);
+            var found = new List<Title>();
+            var number = page;
+            if (section != "new")
+            {
+                // The platform's own list has no release dates and only its own order, so it's left out when those matter.
+                var rows = await _pages.GetAsync(network, streaming, config, ct).ConfigureAwait(false);
+                var own = section == "featured" ? PageSource.Featured(rows, int.MaxValue) : rows.Popular;
+                own = search && (days > 0 || filter.Sort != "popular") ? new() : PageSource.Filter(own, filter with { Days = 0 });
+                if (section == "featured" && days == 0)
+                {
+                    filter = filter with { Days = FeaturedDays };
+                }
+
+                // Page 1 is that list with the first of the others, which leave out what is in the list.
+                found = page == 1 ? Choose(own) : found;
+                if (!search)
+                {
+                    return await Answer(found, null).ConfigureAwait(false);
+                }
+            }
+            else if (!search)
+            {
+                return await Answer(found, null).ConfigureAwait(false);
+            }
+
+            // Few titles may be left of a page after looking at the library, so a few more pages are read then.
+            var (more, wantedCount) = (true, found.Count + 12);
+            for (var tries = 0; more && tries < 5 && found.Count < wantedCount; tries++)
+            {
+                try
+                {
+                    (var titles, more) = await _pages.BrowseAsync(network, filter, number, config, ct).ConfigureAwait(false);
+                    found = found.Concat(Choose(titles)).DistinctBy(t => (t.Type, t.Id)).ToList();
+                    number++;
+                }
+                catch (ReadableException) when (found.Count > 0)
+                {
+                    // What is there already is shown, and asking for more tries this page again.
+                    break;
+                }
+            }
+
+            return await Answer(found, more ? number : null).ConfigureAwait(false);
         }).ConfigureAwait(false);
     }
 

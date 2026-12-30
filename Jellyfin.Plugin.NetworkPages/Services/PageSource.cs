@@ -24,6 +24,12 @@ public class PageSource
     /// <summary>Requests one network costs each time it is refreshed from the Streaming Availability API.</summary>
     private const int RequestsPerRefresh = 3;
 
+    /// <summary>How many titles the page of a section gets at a time.</summary>
+    private const int SectionPage = 40;
+
+    /// <summary>Requests for a month of new titles: pages of titles and of new seasons.</summary>
+    private const int AddedTitlePages = 4, AddedSeasonPages = 2;
+
     private static readonly TimeSpan Retry = TimeSpan.FromMinutes(10);
 
     /// <summary>Longer when the Streaming Availability API answered and only something else failed, to spare its monthly requests.</summary>
@@ -38,6 +44,9 @@ public class PageSource
     private readonly ConcurrentDictionary<string, DateTimeOffset> _retryAt = new();
     private readonly ConcurrentDictionary<string, (int? Provider, int? Tmdb, DateTimeOffset Until)> _sources = new();
     private readonly ConcurrentDictionary<string, (Lazy<Task<(List<Title> Titles, bool More)>> Page, DateTimeOffset Until)> _browsed = new();
+
+    private readonly ConcurrentDictionary<string, AddedTitles> _added = new();
+    private readonly ConcurrentDictionary<string, Lazy<Task<AddedTitles?>>> _adding = new();
 
     public PageSource(SeerrClient seerr, StreamingApi streaming, NetworkList networks, ILogger<PageSource> logger)
     {
@@ -106,8 +115,8 @@ public class PageSource
             return new PageRows();
         }
 
-        var key = $"{network.Key}|{Country(config)}|{(streaming ? "s" : string.Empty)}{(seerr ? "t" : string.Empty)}";
-        var known = _pages.GetValueOrDefault(key) ?? Load(key);
+        var key = $"{network.Key}|{Country(config)}|{(streaming ? "s" : string.Empty)}{(seerr ? "t" : string.Empty)}|genres";
+        var known = _pages.GetValueOrDefault(key) ?? Load<PageRows>(key);
         var lifetime = streaming ? StreamingLifetime(config, streamingNetworks) : TimeSpan.FromHours(12);
         var failedLately = _retryAt.TryGetValue(key, out var at) && DateTimeOffset.UtcNow < at;
         if (known is not null && (failedLately || DateTimeOffset.UtcNow - known.At < lifetime))
@@ -132,6 +141,7 @@ public class PageSource
         _retryAt.Clear();
         _sources.Clear();
         _browsed.Clear();
+        _added.Clear();
         if (Directory.Exists(CacheFolder))
         {
             foreach (var file in Directory.EnumerateFiles(CacheFolder, "*.json"))
@@ -245,10 +255,105 @@ public class PageSource
         return (provider, tmdb);
     }
 
-    /// <summary>One page of a network's titles in a category, and whether there are more. The same for everyone, so kept for a while.</summary>
-    public async Task<(List<Title> Titles, bool More)> BrowseAsync(Network network, Category category, string sort, int number, PluginConfiguration config, CancellationToken ct)
+    /// <summary>
+    /// What a platform added in about the last month, newest first, whether or not it's on the page of the network. The month is
+    /// fetched when someone first asks, and after that only what is newer.
+    /// </summary>
+    public async Task<List<Title>> AddedAsync(Network network, int streamingNetworks, PluginConfiguration config, CancellationToken ct)
     {
-        var key = $"{network.Key}|{Country(config)}|{category.Key}|{sort}|{number}";
+        // The row is refreshed more often, so it may have newer ones.
+        var row = await GetAsync(network, streamingNetworks, config, ct).ConfigureAwait(false);
+        var newest = row.NewSource == "streaming" ? row.New : new List<Title>();
+        if (network.Service is null || !StreamingApi.IsSet(config))
+        {
+            return newest;
+        }
+
+        var key = $"{network.Key}|{Country(config)}|added";
+        var known = _added.GetValueOrDefault(key) ?? Load<AddedTitles>(key);
+        if (known is not null)
+        {
+            _added.TryAdd(key, known);
+        }
+
+        var failedLately = _retryAt.TryGetValue(key, out var at) && DateTimeOffset.UtcNow < at;
+        if (!failedLately && (known is null || DateTimeOffset.UtcNow - known.At >= StreamingLifetime(config, streamingNetworks)))
+        {
+            var fetch = _adding.GetOrAdd(key, _ => new Lazy<Task<AddedTitles?>>(() => Task.Run(() => FetchAddedAsync(key, network, known, config)))).Value;
+            known ??= await fetch.WaitAsync(ct).ConfigureAwait(false);
+        }
+
+        return newest.Concat(known?.Titles ?? new())
+            .Where(t => t.Poster is not null && IsOut(t))
+            .OrderByDescending(t => t.Date, StringComparer.Ordinal)
+            .DistinctBy(t => (t.Type, t.Id))
+            .ToList();
+    }
+
+    private async Task<AddedTitles?> FetchAddedAsync(string key, Network network, AddedTitles? known, PluginConfiguration config)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        try
+        {
+            if (!_streaming.CanSpare(config, known is null ? AddedTitlePages + AddedSeasonPages : 2))
+            {
+                _retryAt[key] = DateTimeOffset.UtcNow + RetryAfterStreaming;
+                return known;
+            }
+
+            // A day of overlap, because the API lists some titles a little late.
+            var month = DateTimeOffset.UtcNow.AddDays(-30);
+            var since = known?.At.AddDays(-1);
+            var (titles, complete) = await _streaming.AddedAsync(config, network.Service!, since > month ? since : null, AddedTitlePages, AddedSeasonPages, limit.Token).ConfigureAwait(false);
+            var oldest = Today.AddDays(-31).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var added = new AddedTitles
+            {
+                At = DateTimeOffset.UtcNow,
+                Titles = titles.Concat(known?.Titles ?? new()).DistinctBy(t => (t.Type, t.Id)).Where(t => string.CompareOrdinal(t.Date, oldest) >= 0).ToList()
+            };
+            _added[key] = added;
+            Save(key, added);
+            if (!complete)
+            {
+                _logger.LogInformation("Network Pages got only part of what {Network} added", network.Name);
+            }
+
+            return added;
+        }
+        catch (Exception ex)
+        {
+            _retryAt[key] = DateTimeOffset.UtcNow + RetryAfterStreaming;
+            _logger.LogWarning("Network Pages couldn't read what {Network} added: {Problem}", network.Name, ex is ReadableException ? ex.Message : ex is OperationCanceledException ? "It took too long." : ex.ToString());
+            return known;
+        }
+        finally
+        {
+            _adding.TryRemove(key, out _);
+        }
+    }
+
+    /// <summary>The ones someone asked for. By rating only when asked: otherwise they stay in the list's own order.</summary>
+    public static List<Title> Filter(IEnumerable<Title> titles, SectionFilter filter)
+    {
+        var since = filter.Since?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var left = titles.Where(t => (filter.Type is null || t.Type == filter.Type)
+            && (since is null || string.CompareOrdinal(t.Date, since) >= 0)
+            && (filter.Category is null || filter.Category.Has(t)));
+        return (filter.Sort == "rated" ? left.OrderByDescending(t => t.Rating ?? 0) : left).ToList();
+    }
+
+    /// <summary>One of the pages a list is cut into, and whether there are more.</summary>
+    public static (List<Title> Titles, bool More) Cut(List<Title> all, int number)
+        => (all.Skip((number - 1) * SectionPage).Take(SectionPage).ToList(), all.Count > number * SectionPage);
+
+    /// <summary>One page of a network's titles in a category, and whether there are more. The same for everyone, so kept for a while.</summary>
+    public Task<(List<Title> Titles, bool More)> BrowseAsync(Network network, Category category, string sort, int number, PluginConfiguration config, CancellationToken ct)
+        => BrowseAsync(network, new SectionFilter(null, category, 0, sort), number, config, ct);
+
+    /// <summary>The same for any choice of titles. The number of days counts from their release.</summary>
+    public async Task<(List<Title> Titles, bool More)> BrowseAsync(Network network, SectionFilter filter, int number, PluginConfiguration config, CancellationToken ct)
+    {
+        var key = $"{network.Key}|{Country(config)}|{filter.Type}|{filter.Category?.Key}|{filter.Days}|{filter.Sort}|{number}";
         if (_browsed.TryGetValue(key, out var known) && known.Until > DateTimeOffset.UtcNow)
         {
             return await known.Page.Value.WaitAsync(ct).ConfigureAwait(false);
@@ -263,7 +368,7 @@ public class PageSource
         }
 
         // One fetch however many people ask, not tied to any one of them.
-        var made = (Page: new Lazy<Task<(List<Title> Titles, bool More)>>(() => Task.Run(() => FetchCategoryAsync(network, category, sort, number, config))), Until: DateTimeOffset.UtcNow.AddHours(6));
+        var made = (Page: new Lazy<Task<(List<Title> Titles, bool More)>>(() => Task.Run(() => FetchTitlesAsync(network, filter, number, config))), Until: DateTimeOffset.UtcNow.AddHours(6));
         var entry = _browsed.AddOrUpdate(key, made, (_, there) => there.Until > DateTimeOffset.UtcNow ? there : made);
         try
         {
@@ -276,25 +381,26 @@ public class PageSource
         }
     }
 
-    private async Task<(List<Title> Titles, bool More)> FetchCategoryAsync(Network network, Category category, string sort, int number, PluginConfiguration config)
+    private async Task<(List<Title> Titles, bool More)> FetchTitlesAsync(Network network, SectionFilter filter, int number, PluginConfiguration config)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         try
         {
             var (provider, tmdb) = await SourceAsync(network, config, limit.Token).ConfigureAwait(false);
-            async Task<(List<Title> Titles, int Pages)> Of(string type, string? genres) => genres is null || (provider is null && (tmdb is null || type == "movie"))
-                ? (new List<Title>(), 0)
-                : await _seerr.DiscoverAsync(config, type, provider, tmdb, Country(config), null, limit.Token, genres, sort, number).ConfigureAwait(false);
+            async Task<(List<Title> Titles, int Pages)> Of(string type, string? genres)
+                => (filter.Type is not null && filter.Type != type) || (filter.Category is not null && genres is null) || (provider is null && (tmdb is null || type == "movie"))
+                    ? (new List<Title>(), 0)
+                    : await _seerr.DiscoverAsync(config, type, provider, tmdb, Country(config), filter.Since, limit.Token, genres, filter.Sort, number).ConfigureAwait(false);
 
-            var shows = Of("tv", category.Shows);
-            var movies = Of("movie", category.Movies);
+            var shows = Of("tv", filter.Category?.Shows);
+            var movies = Of("movie", filter.Category?.Movies);
             await Task.WhenAll(shows, movies).ConfigureAwait(false);
             var (s, m) = (shows.Result, movies.Result);
-            var titles = sort switch
+            var titles = filter.Sort switch
             {
                 "new" => s.Titles.Concat(m.Titles).Where(IsOut).OrderByDescending(t => t.Date, StringComparer.Ordinal).ToList(),
                 "rated" => s.Titles.Concat(m.Titles).OrderByDescending(t => t.Rating).ToList(),
-                _ => InTurn(s.Titles, m.Titles)
+                _ => InTurn(s.Titles, m.Titles).Where(t => filter.Days == 0 || IsOut(t)).ToList()
             };
             return (titles.Where(t => t.Poster is not null).ToList(), number < MaxPages && (number < s.Pages || number < m.Pages));
         }
@@ -347,25 +453,23 @@ public class PageSource
     /// No platform publishes what it puts on its front page, so these are its biggest current titles: popular ones from the
     /// last two years first, then the rest.
     /// </summary>
-    private static List<Title> Featured(PageRows rows)
+    public static List<Title> Featured(PageRows rows, int count = 6)
     {
         var recent = DateTime.UtcNow.Year - 1;
         var withPicture = rows.Popular.Concat(rows.New).Where(t => t.Backdrop is not null).DistinctBy(t => (t.Type, t.Id)).ToList();
-        return withPicture.Where(t => t.Year >= recent).Concat(withPicture.Where(t => !(t.Year >= recent))).Take(6).ToList();
+        return withPicture.Where(t => t.Year >= recent).Concat(withPicture.Where(t => !(t.Year >= recent))).Take(count).ToList();
     }
 
     private static string FileFor(string key)
         => Path.Combine(CacheFolder, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..24] + ".json");
 
-    private PageRows? Load(string key)
+    private T? Load<T>(string key)
+        where T : class
     {
         try
         {
             var file = FileFor(key);
-            if (File.Exists(file) && JsonSerializer.Deserialize<PageRows>(File.ReadAllText(file)) is { } rows)
-            {
-                return _pages.GetOrAdd(key, rows);
-            }
+            return File.Exists(file) ? JsonSerializer.Deserialize<T>(File.ReadAllText(file)) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -375,7 +479,7 @@ public class PageSource
         return null;
     }
 
-    private void Save(string key, PageRows rows)
+    private void Save<T>(string key, T rows)
     {
         try
         {

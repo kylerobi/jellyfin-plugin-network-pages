@@ -57,32 +57,72 @@ public class StreamingApi
 
     /// <summary>What the platform added lately: new titles, and new seasons of shows it already had. Newest first.</summary>
     public async Task<List<Title>> NewAsync(PluginConfiguration config, string service, CancellationToken ct)
+        => (await AddedAsync(config, service, null, 1, 1, ct).ConfigureAwait(false)).Titles;
+
+    /// <summary>
+    /// The same further back (the API knows 31 days), 25 changes per request. Not complete when it failed after the first answers.
+    /// </summary>
+    public async Task<(List<Title> Titles, bool Complete)> AddedAsync(PluginConfiguration config, string service, DateTimeOffset? since, int titlePages, int seasonPages, CancellationToken ct)
     {
         var found = new List<(long At, Title Title)>();
-        foreach (var item in new[] { "show", "season" })
+        var from = since is { } s ? $"&from={s.ToUnixTimeSeconds()}" : string.Empty;
+        var complete = true;
+        foreach (var (item, pages) in new[] { ("show", titlePages), ("season", seasonPages) })
         {
-            var page = await GetAsync(config, $"changes?country={Country(config)}&catalogs={service}&change_type=new&item_type={item}&order_direction=desc", ct).ConfigureAwait(false);
-            var shows = page?["shows"] as JsonObject;
-            foreach (var change in page?["changes"] as JsonArray ?? new())
+            string? cursor = null;
+            for (var n = 0; n < pages; n++)
             {
-                var id = Text(change?["showId"]);
-                if (id is null || ReadTitle(shows?[id]) is not { } title)
+                JsonNode? page;
+                try
                 {
-                    continue;
+                    page = await GetAsync(config, $"changes?country={Country(config)}&catalogs={service}&change_type=new&item_type={item}&order_direction=desc{from}{(cursor is null ? string.Empty : "&cursor=" + Uri.EscapeDataString(cursor))}", ct).ConfigureAwait(false);
+                }
+                catch (ReadableException) when (n > 0)
+                {
+                    complete = false;
+                    break;
                 }
 
-                var at = change!["timestamp"] is JsonValue v && v.TryGetValue<long>(out var t) ? t : 0;
-                var season = change["season"] is JsonValue s && s.TryGetValue<int>(out var n) ? n : 0;
-                found.Add((at, title with
+                Read(page, item, found);
+                cursor = page?["hasMore"] is JsonValue more && more.TryGetValue<bool>(out var yes) && yes ? Text(page["nextCursor"]) : null;
+                if (string.IsNullOrEmpty(cursor))
                 {
-                    Note = item == "season" && season > 1 ? $"Season {season}" : null,
-                    Date = at > 0 ? DateTimeOffset.FromUnixTimeSeconds(at).ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null
-                }));
+                    break;
+                }
             }
         }
 
         // A new show also comes with its first season: one card for both.
-        return found.OrderByDescending(f => f.At).Select(f => f.Title).DistinctBy(t => (t.Type, t.Id)).ToList();
+        return (found.OrderByDescending(f => f.At).Select(f => f.Title).DistinctBy(t => (t.Type, t.Id)).ToList(), complete);
+    }
+
+    /// <summary>Whether so many extra requests still leave the rest of the month enough for the pages themselves.</summary>
+    public bool CanSpare(PluginConfiguration config, int requests)
+    {
+        var now = DateTime.UtcNow;
+        return config.StreamingMonthlyLimit <= 0
+            || UsedThisMonth + requests <= (double)config.StreamingMonthlyLimit * now.Day / DateTime.DaysInMonth(now.Year, now.Month);
+    }
+
+    private static void Read(JsonNode? page, string item, List<(long At, Title Title)> found)
+    {
+        var shows = page?["shows"] as JsonObject;
+        foreach (var change in page?["changes"] as JsonArray ?? new())
+        {
+            var id = Text(change?["showId"]);
+            if (id is null || ReadTitle(shows?[id]) is not { } title)
+            {
+                continue;
+            }
+
+            var at = change!["timestamp"] is JsonValue v && v.TryGetValue<long>(out var t) ? t : 0;
+            var season = change["season"] is JsonValue s && s.TryGetValue<int>(out var n) ? n : 0;
+            found.Add((at, title with
+            {
+                Note = item == "season" && season > 1 ? $"Season {season}" : null,
+                Date = at > 0 ? DateTimeOffset.FromUnixTimeSeconds(at).ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null
+            }));
+        }
     }
 
     /// <summary>The platform's own top list, movies and shows in turn. Empty for services without one.</summary>
@@ -177,7 +217,10 @@ public class StreamingApi
             Image(images?["horizontalBackdrop"], "w1440", "w1080", "w720"),
             Number(show["rating"]) is > 0 and var rating ? rating / 10.0 : null,
             null,
-            null);
+            null)
+        {
+            Genres = (show["genres"] as JsonArray)?.Select(g => Text(g?["id"])).OfType<string>().ToArray()
+        };
     }
 
     private static string? Image(JsonNode? sizes, params string[] wanted)

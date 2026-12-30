@@ -4,12 +4,14 @@ A Jellyfin plugin that gives each TV network and streaming platform its own page
 
 - **Left menu:** one item that opens to show all networks and the five most popular ones (or a list below a heading). You choose how many and in which order.
 - **A page for each network:** what's featured, new and popular there, then everything you have from it. A bar at the top switches to another network.
+- **Every section opens:** Featured, New, Popular and your library each have a page of their own with more titles. Filter them by shows or movies, category, period and whether you have them, and sort them.
 - **Categories:** Comedy, Drama, Horror and more on each page, sorted by popularity, date or rating.
 - **Requests:** titles you don't have are marked with a plus. Pick one to read about it and request it (movies, or the seasons you choose) through Seerr, without leaving the page.
 - **Your look:** the network's colour or your theme's, posters or wide pictures, your own names, colours and logos, and the order of the networks and the rows.
 
 ![A network's page](docs/screenshots/1-network-page.png)
 ![New and popular](docs/screenshots/2-new-and-popular.png)
+![Everything new, with filters](docs/screenshots/6-new.png)
 ![Requesting seasons](docs/screenshots/3-request.png)
 ![A category](docs/screenshots/5-category.png)
 ![All networks](docs/screenshots/4-all-networks.png)
@@ -41,9 +43,11 @@ Without either, the pages show titles from your library only.
 
 No platform publishes what it features on its own front page, so **Featured** is a pick from the other two rows.
 
+A section's own page goes further than its row. **New** has everything the platform added in the last month, or anything by release date. **Popular** and **Featured** start with the same list as the row and go on with TMDB's most popular titles there (for Featured, from the last two years).
+
 **Categories** and the networks' **logos** come from TMDB through Seerr. Without Seerr, categories only list your library and a network without a logo in your library shows its name.
 
-Answers are kept on the server and refreshed about once a day. The plugin counts its requests to Streaming Availability and stops before your plan's monthly limit.
+Answers are kept on the server and refreshed about once a day. The month of new titles is only fetched for platforms whose New page someone opens, and only while there are enough requests left for the rest of the month. The plugin counts its requests to Streaming Availability and stops before your plan's monthly limit.
 
 ## Privacy and security
 
