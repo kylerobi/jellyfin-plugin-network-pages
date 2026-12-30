@@ -26,7 +26,7 @@ public class WebHooksStartupFilter : IStartupFilter
 }
 
 /// <summary>
-/// Adds a script tag for client.js to the web client's index.html. The script draws the network pages and their links in the side menu. Any failure falls through to Jellyfin's own handling.
+/// Adds a script tag for client.js to the web client's index.html. The script draws the network pages and their links in the left menu. Any failure falls through to Jellyfin's own handling.
 /// </summary>
 public class WebHooks
 {

@@ -1,5 +1,5 @@
 /*
- * Network Pages: a page for each TV network and streaming platform, one with all of them, and links in the side menu.
+ * Network Pages: a page for each TV network and streaming platform, one with all of them, and links in the left menu.
  *
  * The pages live at Jellyfin's own list address with a "network" added (#/list?studioId=...&network=netflix). Jellyfin opens
  * its list there, this script hides that and draws the page on top, so the back button and the header keep working, and
@@ -33,6 +33,8 @@
         clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z',
         close: 'M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z',
         play: 'M8 5v14l11-7z',
+        down: 'M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z',
+        nest: 'M20 8H4V6h16zm-2-6H6v2h12zm4 10v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zm-6 4-6-3.3v6.5z',
         grid: 'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'
     };
     var STATES = { pending: 'Waiting for approval', processing: 'Requested', partial: 'Partly available', available: 'Available', blocked: 'Can\'t be requested' };
@@ -107,8 +109,8 @@
         e.style.setProperty('--np-on', textOn(colour));
     }
 
-    function logoUrl(network) {
-        return /^(Items|NetworkPages)\//.test(network.logo || '') ? base + '/' + network.logo : network.logo;
+    function logoUrl(address) {
+        return /^(Items|NetworkPages)\//.test(address) ? base + '/' + address : address;
     }
 
     // A small picture for the menu and the switcher: the logo, or a tile with the network's first letters.
@@ -120,8 +122,30 @@
         return 'data:image/svg+xml,' + encodeURIComponent(svg);
     }
 
+    // The network's pictures, best first: the administrator's, the white logo from TMDB, the library's.
+    function pictures(network) {
+        return [network.logo && { src: logoUrl(network.logo), kind: 'np-own' }, network.art && { src: network.art, kind: 'np-art' }, network.thumb && { src: logoUrl(network.thumb), kind: 'np-fill' }].filter(Boolean);
+    }
+
+    // Shows the first picture that loads, and otherwise the name (or what "none" draws).
+    function drawFace(face, network, none) {
+        var list = pictures(network);
+        paint(face, network.colour);
+        face.style.color = textOn(network.colour);
+        (function next() {
+            var one = list.shift();
+            if (!one) { face.replaceChildren(none ? none() : h('span', { text: network.name, 'aria-hidden': 'true' })); return; }
+            var img = h('img', { alt: '', loading: 'lazy', 'class': one.kind + (one.kind === 'np-art' && textOn(network.colour) !== '#fff' ? ' np-dark' : ''), src: one.src });
+            img.addEventListener('error', next);
+            face.replaceChildren(img);
+        })();
+        return face;
+    }
+
+    // For the left menu, where a logo would be too small to read.
     function smallPicture(network, cls) {
-        var img = h('img', { 'class': cls, alt: '', src: logoUrl(network) || letters(network) });
+        var own = network.logo ? logoUrl(network.logo) : letters(network);
+        var img = h('img', { 'class': cls, alt: '', src: own });
         img.addEventListener('error', function () { if (img.src.indexOf('data:') !== 0) img.src = letters(network); });
         return img;
     }
@@ -130,8 +154,10 @@
 
     function server() { var a = api(); return a ? a.serverId() : ''; }
 
-    function networkHref(network) {
-        return '#/list?' + (network.studioIds.length ? 'studioId=' + network.studioIds[0] : 'type=nextup') + '&serverId=' + server() + '&network=' + encodeURIComponent(network.key);
+    // "choices" is a category, or the page of a section with what is chosen there: { section: 'new', type: 'tv' }.
+    function networkHref(network, choices) {
+        return '#/list?' + (network.studioIds.length ? 'studioId=' + network.studioIds[0] : 'type=nextup') + '&serverId=' + server() + '&network=' + encodeURIComponent(network.key) + (typeof choices === 'string' ? '&category=' + choices
+            : choices ? Object.keys(choices).map(function (k) { return choices[k] ? '&np-' + k + '=' + encodeURIComponent(choices[k]) : ''; }).join('') : '');
     }
 
     function allHref() { return '#/list?type=nextup&serverId=' + server() + '&networks=all'; }
@@ -145,6 +171,17 @@
         if (q < 0 || !/^#!?\/?list(\.html)?$/.test(hash.slice(0, q))) return '';
         var params = new URLSearchParams(hash.slice(q + 1));
         return params.get('networks') === 'all' ? '*' : params.get('network') || '';
+    }
+
+    function wantedCategory() { return (/[?&]category=([a-z-]+)/.exec(location.hash) || [])[1] || ''; }
+
+    // The page of a section and what is chosen there, from the address, so that going back to it keeps the filters. Null when it's another page.
+    function wantedSection() {
+        var params = new URLSearchParams(location.hash.slice(location.hash.indexOf('?') + 1));
+        if (!SECTIONS[params.get('np-section')]) return null;
+        var found = {};
+        ['section', 'by', 'type', 'category', 'days', 'have', 'sort'].forEach(function (k) { found[k] = params.get('np-' + k) || ''; });
+        return found;
     }
 
     // ---- Cards ----
@@ -183,8 +220,8 @@
         return h('span', { 'class': 'np-mark' + (title.itemId ? ' np-have' : ''), title: title.itemId ? 'In your library' : STATES[title.state] || 'Not in your library' }, icon(name));
     }
 
-    function titleCard(title, page, showDate) {
-        var wide = info.cards === 'wide';
+    function titleCard(title, page, showDate, poster) {
+        var wide = info.cards === 'wide' && !poster;
         var pic = picture(wide
             ? [title.itemId && localImage(title.itemId, 'Backdrop', 640), title.backdrop, title.poster]
             : [title.itemId && localImage(title.itemId, 'Primary', 400), title.poster], title.name);
@@ -209,36 +246,56 @@
         return { type: item.Type === 'Series' ? 'tv' : 'movie', name: item.Name, year: item.ProductionYear, overview: item.Overview || '', rating: item.CommunityRating ? Math.round(item.CommunityRating * 10) / 10 : null, itemId: item.Id };
     }
 
-    function row(heading, cards) {
-        if (!cards.length) return null;
-        var strip = h('div', { 'class': 'np-strip' }, cards);
+    // Buttons that move a strip sideways, for people without a touch screen. Gone when everything fits.
+    function arrows(strip, what) {
         function move(way) { strip.scrollBy({ left: way * strip.clientWidth * 0.85 * (getComputedStyle(strip).direction === 'rtl' ? -1 : 1), behavior: 'smooth' }); }
-        var back = h('button', { 'class': 'np-arrow', type: 'button', 'aria-label': 'Earlier in ' + heading, disabled: true, on: { click: function () { move(-1); } } }, icon('left'));
-        var on = h('button', { 'class': 'np-arrow', type: 'button', 'aria-label': 'More in ' + heading, on: { click: function () { move(1); } } }, icon('right'));
+        var back = h('button', { 'class': 'np-arrow', type: 'button', 'aria-label': 'Earlier in ' + what, disabled: true, on: { click: function () { move(-1); } } }, icon('left'));
+        var on = h('button', { 'class': 'np-arrow', type: 'button', 'aria-label': 'More in ' + what, on: { click: function () { move(1); } } }, icon('right'));
         function update() {
             var x = Math.abs(strip.scrollLeft);
             back.disabled = x < 4;
             on.disabled = x + strip.clientWidth > strip.scrollWidth - 4;
-            back.hidden = on.hidden = back.disabled && on.disabled;
-            back.style.display = on.style.display = back.hidden ? 'none' : '';
+            back.style.display = on.style.display = back.disabled && on.disabled ? 'none' : '';
         }
         strip.addEventListener('scroll', update, { passive: true });
         if (window.ResizeObserver) new ResizeObserver(update).observe(strip);
-        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: heading }), back, on), strip);
+        return [back, on];
+    }
+
+    function row(heading, cards, href) {
+        if (!cards.length) return null;
+        var strip = h('div', { 'class': 'np-strip' }, cards);
+        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, title(heading, href), arrows(strip, heading)), strip);
+    }
+
+    // A section's heading, which opens its own page.
+    function title(heading, href) {
+        return h('h2', {}, href ? h('a', { 'class': 'np-open-section', href: href }, heading, icon('right')) : heading);
+    }
+
+    // A line of links to choose from, scrolled to the chosen one once it is on the page.
+    function bar(nav, what) {
+        var buttons = arrows(nav, what);
+        var box = h('div', { 'class': 'np-bar' }, nav, buttons);
+        box.toChosen = function () {
+            var current = nav.querySelector('[aria-current]');
+            if (current) nav.scrollLeft += current.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - current.offsetWidth) / 2;
+        };
+        return box;
     }
 
     // ---- Parts of a network's page ----
 
     function switcher(current) {
         var nav = h('nav', { 'class': 'np-switch', 'aria-label': 'Choose a network' },
-            h('a', { 'class': 'np-pick np-all', href: allHref(), 'aria-current': current ? null : 'page' }, icon('grid'), 'All networks'));
+            h('a', { 'class': 'np-pick np-all', href: allHref(), 'aria-current': current ? null : 'page' }, icon('grid'), 'All Networks'));
         info.networks.forEach(function (n) {
-            nav.appendChild(h('a', { 'class': 'np-pick', href: networkHref(n), 'aria-current': current === n ? 'page' : null }, smallPicture(n, ''), n.name));
+            nav.appendChild(h('a', { 'class': 'np-pick', href: networkHref(n), 'aria-current': current === n ? 'page' : null }, drawFace(h('span', { 'class': 'np-mini' }), n, function () { return smallPicture(n, ''); }), n.name));
         });
-        return nav;
+        return bar(nav, 'networks');
     }
 
-    function hero(titles, page) {
+    function hero(titles, page, href) {
         clearInterval(slideTimer);
         if (!titles.length) return null;
         var now = 0;
@@ -263,7 +320,7 @@
         var dots = titles.length > 1 ? h('div', { 'class': 'np-dots' }, titles.map(function (t, i) {
             return h('button', { type: 'button', 'aria-label': 'Show ' + t.name, on: { click: function () { go(i); start(); } } });
         })) : null;
-        var box = h('section', { 'class': 'np-hero', 'aria-label': 'Featured' }, slides, dots);
+        var box = h('section', { 'class': 'np-hero', 'aria-label': 'Featured' }, slides, href && h('a', { 'class': 'np-more-featured', href: href }, 'Featured', icon('right')), dots);
         function go(i) {
             now = i;
             slides.forEach(function (s, n) { s.classList.toggle('np-on', n === i); });
@@ -283,8 +340,8 @@
         return box;
     }
 
-    function library(network) {
-        if (!network.studioIds.length) return null;
+    function library(network, category, href) {
+        if (!network.studioIds.length || (category && !category.have)) return null;
         var STEP = 48;
         var kind = 'Series,Movie', order = 'SortName', loaded = 0, turn = 0;
         var grid = h('div', { 'class': 'np-grid' });
@@ -292,7 +349,7 @@
         var foot = h('div', { 'class': 'np-more', hidden: true }, more);
         var ORDERS = [['SortName', 'Name'], ['DateCreated', 'Recently added'], ['PremiereDate', 'Newest'], ['CommunityRating', 'Rating']];
         var sort = h('select', { 'aria-label': 'Sort by', on: { change: function () { order = sort.value; restart(); } } }, ORDERS.map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
-        var tabs = network.shows && network.movies ? [['Series,Movie', 'All'], ['Series', 'Shows'], ['Movie', 'Movies']].map(function (t) {
+        var tabs = network.shows && network.movies && !category ? [['Series,Movie', 'All'], ['Series', 'Shows'], ['Movie', 'Movies']].map(function (t) {
             var tab = h('button', { 'class': 'np-tab', type: 'button', 'aria-pressed': String(t[0] === kind), text: t[1], on: { click: function () {
                 kind = t[0];
                 tabs.forEach(function (o) { o.setAttribute('aria-pressed', String(o === tab)); });
@@ -304,7 +361,7 @@
         function load() {
             var mine = ++turn;
             more.disabled = true;
-            items({ StudioIds: network.studioIds.join('|'), IncludeItemTypes: kind, SortBy: order === 'SortName' ? order : order + ',SortName', SortOrder: order === 'SortName' ? 'Ascending' : 'Descending', StartIndex: loaded, Limit: STEP }).then(function (r) {
+            items({ StudioIds: network.studioIds.join('|'), Genres: category ? category.genres.join('|') : undefined, IncludeItemTypes: kind, SortBy: order === 'SortName' ? order : order + ',SortName', SortOrder: order === 'SortName' ? 'Ascending' : 'Descending', StartIndex: loaded, Limit: STEP }).then(function (r) {
                 if (mine !== turn) return;
                 if (!loaded) grid.replaceChildren();
                 r.Items.forEach(function (i) { grid.appendChild(itemCard(i)); });
@@ -319,7 +376,7 @@
             });
         }
         load();
-        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: network.name + ' in your library' }), h('div', { 'class': 'np-tools' }, tabs, sort)), grid, foot);
+        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, title((category ? category.name + ' from ' : '') + network.name + ' in your library', href), h('div', { 'class': 'np-tools' }, tabs, sort)), grid, foot);
     }
 
     // Without a source for the platform's own lists, the rows are filled from the library.
@@ -336,6 +393,7 @@
         ]).then(function (all) {
             if (!page.new.length) page.newSource = 'library';
             if (!page.popular.length) page.popularSource = 'library';
+            if (!page.featured.length) page.featuredSource = 'library';
             page.new = all[0]; page.popular = all[1]; page.featured = all[2];
             return page;
         });
@@ -349,46 +407,222 @@
         return parts.length ? h('footer', { 'class': 'np-source' }, [].concat.apply([], parts)) : null;
     }
 
-    function drawNetwork(network) {
+    // The last network's lists, so that going through its categories doesn't fetch them again.
+    var last = null;
+
+    function pageOf(network) {
+        if (last && last.key === network.key && last.user === userId && Date.now() - last.at < 3e5) return Promise.resolve(last.page);
+        var user = userId;
+        return call('NetworkPages/Networks/' + encodeURIComponent(network.key)).then(function (page) { return fillFromLibrary(network, page); }).then(function (page) {
+            last = { key: network.key, user: user, at: Date.now(), page: page };
+            return page;
+        });
+    }
+
+    // The pages of the sections, in the order the administrator chose.
+    var SECTIONS = { featured: 'Featured', 'new': 'New', popular: 'Popular', library: 'Library' };
+
+    // Null when the section has nothing for a page of its own.
+    function sectionHref(network, page, name) {
+        var there = name === 'library' ? network.studioIds.length : name === 'featured' ? page.featured.length && page.featuredSource !== 'library' : page[name].length;
+        return there && page.order.indexOf(name) >= 0 ? networkHref(network, { section: name }) : null;
+    }
+
+    function categories(network, page, current, section) {
+        function link(name, href, on) { return h('a', { 'class': 'np-tab', href: href, 'aria-current': on ? 'page' : null, text: name }); }
+        var sections = page.order.map(function (name) { var href = sectionHref(network, page, name); return href && link(SECTIONS[name], href, name === section); }).filter(Boolean);
+        if (!page.categories.length && !sections.length) return null;
+        var nav = h('nav', { 'class': 'np-switch np-cats', 'aria-label': 'Choose a section or category' }, link('Overview', networkHref(network), !current && !section), sections,
+            page.categories.length ? h('span', { 'class': 'np-line', 'aria-hidden': 'true' }) : null,
+            page.categories.map(function (c) { return link(c.name, networkHref(network, c.key), c === current); }));
+        return bar(nav, 'sections and categories');
+    }
+
+    // Titles that come page by page. "ask" gets a page and answers with { titles, next }, "next" being the page after it, or null.
+    function pager(page, ask, showDate, nothing) {
+        var number = 1, turn = 0, seen = {}, fresh = true;
+        var list = { featured: [], 'new': [], popular: [], canRequest: page.canRequest };
+        var wait = h('div', { 'class': 'np-wait', role: 'status', 'aria-label': 'Loading' });
+        var grid = h('div', { 'class': 'np-grid' });
+        var note = h('p', { 'class': 'np-note', role: 'status' });
+        var more = h('button', { 'class': 'np-main', type: 'button', text: 'Show more', on: { click: load } });
+        var foot = h('div', { 'class': 'np-more' }, more);
+        function show(e, yes) { e.style.display = yes ? '' : 'none'; }
+        function load() {
+            var mine = ++turn, first = fresh;
+            more.disabled = true;
+            show(note, false);
+            if (first) { grid.replaceChildren(); show(foot, false); show(wait, true); }
+            ask(number).then(function (r) {
+                if (mine !== turn) return;
+                var before = grid.childElementCount;
+                r.titles.forEach(function (t) {
+                    var id = t.itemId || t.type + ':' + t.id;
+                    if (seen[id]) return;
+                    seen[id] = true;
+                    list.popular.push(t);
+                    grid.appendChild(titleCard(t, list, showDate(), true));
+                });
+                fresh = false;
+                if (r.next) number = r.next;
+                show(wait, false);
+                show(foot, !!r.next);
+                more.disabled = false;
+                more.textContent = 'Show more';
+                // Someone who pressed the button with the keyboard goes on at the first new title.
+                if (!first && grid.children[before] && document.activeElement === document.body) grid.children[before].focus();
+                if (!grid.childElementCount) { note.textContent = r.next ? 'Nothing on this page. There may be more.' : nothing(); show(note, true); }
+            }).catch(function (e) {
+                if (mine !== turn) return;
+                show(wait, false);
+                more.disabled = false;
+                more.textContent = first ? 'Try again' : 'Show more';
+                show(foot, true);
+                note.textContent = e.message || 'These titles couldn\'t be loaded. Try again in a moment.';
+                show(note, true);
+            });
+        }
+        return { parts: [wait, grid, note, foot], restart: function () { number = 1; seen = {}; fresh = true; list.popular = []; load(); } };
+    }
+
+    function choose(label, options, value, changed, key) {
+        var select = h('select', { 'aria-label': label, 'data-np-for': key, on: { change: function () { changed(select.value); } } }, options.map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+        select.value = value;
+        // An address that was typed or is old: the usual choice.
+        if (select.selectedIndex < 0) { select.selectedIndex = 0; changed(select.value, true); }
+        return select;
+    }
+
+    function own(page, section) { return section === 'library' || page[section + 'Source'] === 'library'; }
+
+    // The page of a section: all of it, with filters. Without a source for the platform's own lists it is the library's.
+    function sectionPage(network, page, chosen) {
+        var name = chosen.section, fromLibrary = own(page, name);
+        var added = page.newSource === 'streaming';
+        var heading = name === 'library' || (fromLibrary && name === 'popular') ? network.name + ' in your library' : fromLibrary ? 'New from ' + network.name + ' in your library' : SECTIONS[name] + ' on ' + network.name;
+        var tools = h('div', { 'class': 'np-tools np-filters', role: 'group', 'aria-label': 'Filters' });
+        var clear = h('button', { 'class': 'np-tab', type: 'button', text: 'Clear filters', on: { click: function () {
+            Object.keys(chosen).forEach(function (k) { if (k !== 'section') chosen[k] = ''; });
+            changed();
+            var first = tools.querySelector('button, select');
+            if (first) first.focus();
+        } } });
+        var titles = pager(page, fromLibrary ? askLibrary : askServer, function () { return name === 'new' && !fromLibrary && chosen.sort !== 'rated' && chosen.sort !== 'popular'; }, function () { return filtered() ? 'Nothing matches these filters.' : 'There\'s nothing here right now.'; });
+
+        function filtered() { return Object.keys(chosen).some(function (k) { return k !== 'section' && chosen[k]; }); }
+        function byRelease() { return name !== 'new' || !added || chosen.by === 'released'; }
+
+        function askServer(number) {
+            var query = 'page=' + number + (name === 'new' && byRelease() ? '&by=released' : '');
+            ['type', 'category', 'days', 'have', 'sort'].forEach(function (k) { if (chosen[k]) query += '&' + k + '=' + encodeURIComponent(chosen[k]); });
+            return call('NetworkPages/Networks/' + encodeURIComponent(network.key) + '/Sections/' + name + '?' + query);
+        }
+
+        function askLibrary(number) {
+            var STEP = 48, category = page.categories.filter(function (c) { return c.key === chosen.category; })[0];
+            var order = chosen.sort || (name === 'new' ? 'DateCreated' : name === 'popular' ? 'CommunityRating' : 'SortName');
+            return items({ StudioIds: network.studioIds.join('|'), Genres: category ? category.genres.join('|') : undefined, IncludeItemTypes: chosen.type === 'tv' ? 'Series' : chosen.type === 'movie' ? 'Movie' : 'Series,Movie',
+                SortBy: order === 'SortName' ? order : order + ',SortName', SortOrder: order === 'SortName' ? 'Ascending' : 'Descending', StartIndex: (number - 1) * STEP, Limit: STEP }).then(function (r) {
+                return { titles: r.Items.map(fromItem), next: number * STEP < r.TotalRecordCount ? number + 1 : null };
+            }, function () { throw new Error('These titles couldn\'t be loaded. Try again in a moment.'); });
+        }
+
+        function pick(key, label, options) { return choose(label, options, chosen[key], function (v, quiet) { chosen[key] = v; if (!quiet) changed(key); }, key); }
+
+        function drawTools(focus) {
+            var parts = [];
+            if (chosen.type !== 'tv' && chosen.type !== 'movie') chosen.type = '';
+            if (fromLibrary ? network.shows && network.movies : page.hasMovies) {
+                parts = [['', 'All'], ['tv', 'Shows'], ['movie', 'Movies']].map(function (t) {
+                    return h('button', { 'class': 'np-tab', type: 'button', 'data-np-type': t[0], 'aria-pressed': String(chosen.type === t[0]), text: t[1], on: { click: function () { chosen.type = t[0]; changed('type:' + t[0]); } } });
+                });
+            } else chosen.type = '';
+            if (!fromLibrary && name === 'new' && added && page.canSearch) parts.push(pick('by', 'New by', [['', 'Added to ' + network.name], ['released', 'Release date']]));
+            var cats = page.categories.filter(function (c) { return fromLibrary ? c.have : c.browse || added; });
+            if (cats.length) parts.push(pick('category', 'Category', [['', 'All categories']].concat(cats.map(function (c) { return [c.key, c.name]; }))));
+            if (fromLibrary) {
+                var orders = [['SortName', 'Name'], ['DateCreated', 'Recently added'], ['PremiereDate', 'Newest'], ['CommunityRating', 'Best rated']];
+                var usual = name === 'new' ? 1 : name === 'popular' ? 3 : 0;
+                orders.unshift(['', orders.splice(usual, 1)[0][1]]);
+                parts.push(pick('sort', 'Sort by', orders));
+            } else {
+                var release = byRelease();
+                if (!release) parts.push(pick('days', 'Added', [['', 'Last month'], ['14', 'Last 2 weeks'], ['7', 'Last week']]));
+                else if (page.canSearch) parts.push(pick('days', 'Released', [['', name === 'featured' ? 'Last 2 years' : 'Any time'], ['365', 'Last year'], ['90', 'Last 3 months'], ['30', 'Last month']]));
+                if (page.showsMissing) parts.push(pick('have', 'In your library', [['', 'All titles'], ['yes', 'In your library'], ['no', 'Not in your library']]));
+                parts.push(pick('sort', 'Sort by', name === 'new' ? [['', 'Newest'], ['rated', 'Best rated']].concat(release ? [['popular', 'Most popular']] : [])
+                    : [['', 'Most popular'], ['rated', 'Best rated']].concat(page.canSearch ? [['new', 'Newest']] : [])));
+            }
+            if (filtered()) parts.push(clear);
+            tools.replaceChildren.apply(tools, parts);
+            // The choices are drawn again, so the one that was used gets the focus back.
+            var again = focus && (tools.querySelector(focus.indexOf('type:') ? 'select[data-np-for="' + focus + '"]' : 'button[data-np-type="' + focus.slice(5) + '"]'));
+            if (again) again.focus();
+        }
+
+        function changed(key) {
+            // The periods and orders are others for another kind of new.
+            if (key === 'by') chosen.days = chosen.sort = '';
+            drawTools(key);
+            shown = pageId(network.key, '', chosen);
+            // The address keeps the choices, without a step back for each. Jellyfin isn't told, so it doesn't load anything.
+            history.replaceState(history.state, '', networkHref(network, chosen));
+            titles.restart();
+        }
+
+        drawTools();
+        titles.restart();
+        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: heading })), tools, titles.parts);
+    }
+
+    // A category: the network's titles page by page, then the library's.
+    function browse(network, page, category) {
+        var sort = 'popular';
+        var titles = pager(page, function (number) {
+            return call('NetworkPages/Networks/' + encodeURIComponent(network.key) + '/Categories/' + category.key + '?page=' + number + '&sort=' + sort).then(function (r) { return { titles: r.titles, next: r.more ? number + 1 : null }; });
+        }, function () { return sort === 'new'; }, function () { return 'There\'s nothing here right now.'; });
+        var order = choose('Sort by', [['popular', 'Most popular'], ['new', 'Newest'], ['rated', 'Best rated']], sort, function (v) { sort = v; titles.restart(); });
+        titles.restart();
+        return h('section', { 'class': 'np-row' }, h('div', { 'class': 'np-head' }, h('h2', { text: category.name + ' on ' + network.name }), h('div', { 'class': 'np-tools' }, order)), titles.parts);
+    }
+
+    function drawNetwork(network, wantedCat, chosen) {
+        clearInterval(slideTimer);
         var body = h('div', {}, h('div', { 'class': 'np-wait', role: 'status', 'aria-label': 'Loading' }));
         var nav = switcher(network);
         root.replaceChildren(nav, h('h1', { 'class': 'np-hidden', text: network.name }), body);
-        // The chosen network is brought into view in the switcher.
-        var current = nav.querySelector('[aria-current]');
-        if (current) nav.scrollLeft = current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+        nav.toChosen();
         var mine = shown;
-        call('NetworkPages/Networks/' + encodeURIComponent(network.key)).then(function (page) { return fillFromLibrary(network, page); }).then(function (page) {
+        pageOf(network).then(function (page) {
             if (shown !== mine) return;
+            var category = page.categories.filter(function (c) { return c.key === wantedCat; })[0];
+            var section = chosen && (own(page, chosen.section) ? network.studioIds.length : true) ? chosen : null;
+            var cats = categories(network, page, category, section && section.section);
+            function to(name) { return sectionHref(network, page, name); }
             var parts = {
-                featured: function () { return hero(page.featured, page); },
-                'new': function () { return row(page.newSource === 'library' ? 'New in your library' : page.newSource === 'tmdb' ? 'New releases' : 'New on ' + network.name, page.new.map(function (t) { return titleCard(t, page, true); })); },
-                popular: function () { return row(page.popularSource === 'library' ? 'Top rated in your library' : 'Popular on ' + network.name, page.popular.map(function (t) { return titleCard(t, page); })); },
-                library: function () { return library(network); }
+                featured: function () { return hero(page.featured, page, to('featured')); },
+                'new': function () { return row(page.newSource === 'library' ? 'New in your library' : page.newSource === 'tmdb' ? 'New releases' : 'New on ' + network.name, page.new.map(function (t) { return titleCard(t, page, true); }), to('new')); },
+                popular: function () { return row(page.popularSource === 'library' ? 'Top rated in your library' : 'Popular on ' + network.name, page.popular.map(function (t) { return titleCard(t, page); }), to('popular')); },
+                library: function () { return library(network, null, to('library')); }
             };
-            var drawn = page.order.map(function (name) { return parts[name] && parts[name](); }).filter(Boolean);
-            body.replaceChildren.apply(body, drawn.length ? drawn : [h('p', { 'class': 'np-note', text: 'There\'s nothing to show from ' + network.name + ' yet.' })]);
-            var c = credit(page);
-            if (c) body.appendChild(c);
+            var drawn = section ? [sectionPage(network, page, section)] : category
+                ? [category.browse && browse(network, page, category), library(network, category)].filter(Boolean)
+                : page.order.map(function (name) { return parts[name] && parts[name](); }).filter(Boolean);
+            if (!drawn.length) drawn = [h('p', { 'class': 'np-note', text: 'There\'s nothing to show from ' + network.name + ' yet.' })];
+            body.replaceChildren.apply(body, [cats].concat(drawn, category && category.browse ? credit({ popularSource: 'tmdb' }) : section ? !own(page, section.section) && credit({ newSource: page.newSource, popularSource: page.canSearch ? 'tmdb' : page.popularSource }) : credit(page)).filter(Boolean));
+            if (cats) cats.toChosen();
         }).catch(function (e) {
             if (shown !== mine) return;
             body.replaceChildren(h('p', { 'class': 'np-note', role: 'alert', text: e.message }));
-            var own = library(network);
-            if (own) body.appendChild(own);
+            var ours = library(network);
+            if (ours) body.appendChild(ours);
         });
     }
 
     function drawAll() {
         clearInterval(slideTimer);
         var tiles = info.networks.map(function (n) {
-            var face = h('span', { 'class': 'np-face' });
-            paint(face, n.colour);
-            face.style.color = textOn(n.colour);
-            function name() { face.replaceChildren(h('span', { text: n.name, 'aria-hidden': 'true' })); }
-            if (n.logo) {
-                var img = h('img', { alt: '', loading: 'lazy', 'class': n.logo.indexOf('Items/') === 0 ? 'np-fill' : '', src: logoUrl(n) });
-                img.addEventListener('error', name);
-                face.appendChild(img);
-            } else name();
+            var face = drawFace(h('span', { 'class': 'np-face' }), n);
             var count = [n.shows && n.shows + (n.shows === 1 ? ' show' : ' shows'), n.movies && n.movies + (n.movies === 1 ? ' movie' : ' movies')].filter(Boolean).join(', ');
             var tile = h('a', { 'class': 'np-tile', href: networkHref(n) }, face, h('span', { 'class': 'np-name', text: n.name }), h('span', { 'class': 'np-sub', text: count || 'Nothing in your library yet' }));
             tile.words = n.name.toLowerCase();
@@ -408,7 +642,7 @@
 
     function setState(title, state, page) {
         var id = title.type + ':' + title.id;
-        [page.featured, page.new, page.popular].forEach(function (list) { list.forEach(function (t) { if (t.type === title.type && t.id === title.id) t.state = state; }); });
+        [page].concat(last ? last.page : []).forEach(function (p) { [p.featured, p.new, p.popular].forEach(function (list) { list.forEach(function (t) { if (t.type === title.type && t.id === title.id) t.state = state; }); }); });
         Array.prototype.forEach.call(root.querySelectorAll('[data-np-title="' + id + '"] .np-mark'), function (m) { m.replaceWith(markFor({ state: state })); });
         Array.prototype.forEach.call(root.querySelectorAll('[data-np-hero="' + id + '"]'), function (b) { b.replaceChildren(icon('clock'), h('span', { text: STATES[state] || 'Requested' })); });
     }
@@ -515,9 +749,14 @@
 
     // ---- Opening and closing the page ----
 
+    function pageId(want, category, section) {
+        return want + (section ? '|' + JSON.stringify(section) : category ? '|' + category : '');
+    }
+
     function route() {
         var want = wanted();
-        if (dialog && want !== shown) closeDialog();
+        var section = wantedSection();
+        var category = section ? '' : wantedCategory();
         if (!want || !api()) { hide(); return; }
         if (!info) { refresh(); return; }
         if (!info.enabled) { hide(); return; }
@@ -527,8 +766,10 @@
             if (/[?&]studioId=/.test(location.hash)) { hide(); return; }
             want = '*';
         }
-        if (want === shown) return;
-        shown = want;
+        var id = network ? pageId(want, category, section) : want;
+        if (id === shown) return;
+        closeDialog();
+        shown = id;
         if (!root) {
             root = h('main', { id: 'np' });
             document.body.appendChild(root);
@@ -543,7 +784,7 @@
         var height = Math.max(header ? header.offsetHeight : 0, bar ? bar.offsetHeight : 0);
         root.style.setProperty('--np-top', (height || 64) + 8 + 'px');
         document.documentElement.classList.add('np-open');
-        if (network) drawNetwork(network); else drawAll();
+        if (network) drawNetwork(network, category, section); else drawAll();
         window.scrollTo(0, 0);
     }
 
@@ -556,15 +797,58 @@
         if (root) { root.hidden = true; root.replaceChildren(); }
     }
 
-    // ---- Side menu ----
+    // ---- Left menu ----
 
     var SECTION = 'data-np-menu';
 
     function menuEntries() {
         if (!info || !info.enabled || !info.showInMenu || !info.networks.length) return [];
-        var list = info.networks.slice(0, info.menuCount).map(function (n) { return { name: n.name, href: networkHref(n), picture: function () { return smallPicture(n, 'np-mi'); } }; });
-        list.push({ name: 'All networks', href: allHref(), picture: null });
-        return list;
+        return [{ name: 'All Networks', href: allHref(), picture: null }].concat(info.networks.slice(0, info.menuCount).map(function (n) { return { name: n.name, href: networkHref(n), picture: function () { return smallPicture(n, 'np-mi'); } }; }));
+    }
+
+    // The item that the networks are nested under. It opens and closes them, and the browser remembers which.
+    // Closed until someone opens it.
+    var FOLD = 'np.menu.folded', opened = false;
+
+    function isFolded() {
+        try { return localStorage.getItem(FOLD) !== '0'; } catch (e) { return !opened; }
+    }
+
+    function nest(menu, head) {
+        function draw() {
+            menu.classList.toggle('np-folded', isFolded());
+            head.setAttribute('aria-expanded', String(!isFolded()));
+        }
+        function toggle(e) {
+            // Jellyfin's phone menu closes on any click it hears of.
+            e.preventDefault();
+            e.stopPropagation();
+            opened = isFolded();
+            try { localStorage.setItem(FOLD, opened ? '0' : '1'); } catch (x) { /* only until the page is loaded again */ }
+            draw();
+        }
+        menu.classList.add('np-nest');
+        head.classList.add('np-nest-head');
+        // For Tabs and Menus: this isn't an entry of its own.
+        head.setAttribute('data-menu-heading', '');
+        head.setAttribute('role', 'button');
+        head.setAttribute('tabindex', '0');
+        var arrow = icon('down');
+        arrow.setAttribute('class', 'np-arrow');
+        head.appendChild(arrow);
+        head.addEventListener('click', toggle);
+        head.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') toggle(e); });
+        draw();
+    }
+
+    function mark(a) {
+        // The section keeps this name, so Tabs and Menus knows it again when the heading changes.
+        a.setAttribute('data-menu-section', 'Networks');
+        a.setAttribute('data-menu-title', info.menuTitle);
+        if (!info.menuNested) return;
+        a.setAttribute('data-menu-nested', info.menuTitle);
+        a.setAttribute('data-menu-icon', 'subscriptions');
+        a.setAttribute('data-menu-folded', '');
     }
 
     // Jellyfin's newer layout, and KefinTweaks' menu, which copies it: an entry is made from one that is already there.
@@ -580,8 +864,8 @@
         var head = title ? title.cloneNode(false) : h('div', { style: 'padding:8px 16px;opacity:.7;font-weight:500' });
         head.removeAttribute('id');
         head.textContent = info.menuTitle;
-        ul.appendChild(head);
-        entries.forEach(function (entry) {
+        if (!info.menuNested) ul.appendChild(head);
+        function row(entry) {
             var li = template.cloneNode(true);
             var a = li.querySelector('a');
             [li, a].forEach(function (e) {
@@ -589,17 +873,40 @@
                 e.classList.remove('Mui-selected', 'navMenuOption-selected');
             });
             a.setAttribute('href', entry.href);
-            a.setAttribute('data-menu-section', 'Networks');
             var text = a.querySelector('.MuiListItemText-primary') || a.querySelector('span:not(.material-icons)') || a.querySelector('p');
             if (text) text.textContent = entry.name;
             var place = a.querySelector('.MuiListItemIcon-root') || a.firstElementChild;
-            if (place) place.replaceChildren(entry.picture ? entry.picture() : gridIcon());
+            if (place) place.replaceChildren(entry.picture ? entry.picture() : menuIcon(entry.icon || 'grid'));
+            return li;
+        }
+        if (info.menuNested) {
+            var parent = row({ name: info.menuTitle, href: '#', picture: null, icon: 'nest' });
+            var link = parent.querySelector('a');
+            var button = h('div', { 'class': link.className });
+            button.append.apply(button, Array.prototype.slice.call(link.childNodes));
+            link.replaceWith(button);
+            ul.appendChild(parent);
+            nest(ul, button);
+        }
+        entries.forEach(function (entry) {
+            var li = row(entry), a = li.querySelector('a');
+            mark(a);
+            if (info.menuNested) li.classList.add('np-nested');
             a.addEventListener('click', function () {
-                // The menu closes as it does for Jellyfin's own entries.
-                setTimeout(function () { var shade = box.querySelector('.MuiBackdrop-root'); if (shade) shade.click(); }, 0);
+                // Jellyfin closes its menu on any click in it. Closing it again would open it, so this only helps a menu that stayed.
+                setTimeout(function () {
+                    var shade = box.isConnected && getComputedStyle(box).visibility !== 'hidden' && box.querySelector('.MuiBackdrop-root');
+                    if (shade && getComputedStyle(shade).opacity !== '0') shade.click();
+                }, 500);
             });
             ul.appendChild(li);
         });
+        // Nested, it's one more entry below Home and Favorites.
+        var home = info.menuNested && box.querySelector('a[href="#/home"]');
+        if (home && home.closest('ul')) {
+            home.closest('ul').after(ul);
+            return;
+        }
         list.parentNode.insertBefore(ul, list.nextSibling);
         if (list.nextSibling === ul && box.querySelector('hr.MuiDivider-root')) {
             var line = box.querySelector('hr.MuiDivider-root').cloneNode(false);
@@ -608,8 +915,8 @@
         }
     }
 
-    function gridIcon() {
-        var i = icon('grid');
+    function menuIcon(name) {
+        var i = icon(name);
         i.setAttribute('class', 'MuiSvgIcon-root MuiSvgIcon-fontSizeMedium');
         i.setAttribute('width', '24');
         i.setAttribute('height', '24');
@@ -621,11 +928,22 @@
         var after = drawer.querySelector('.libraryMenuOptions');
         var entries = menuEntries();
         if (!after || !entries.length) return;
-        after.parentNode.insertBefore(h('div', { 'class': 'networkMenuOptions', 'data-np-menu': '' }, h('h3', { 'class': 'sidebarHeader', text: info.menuTitle }), entries.map(function (entry) {
-            return h('a', { 'class': 'navMenuOption lnkMediaFolder emby-button', href: entry.href, 'data-menu-section': 'Networks' },
-                entry.picture ? entry.picture() : h('span', { 'class': 'material-icons navMenuOptionIcon apps', 'aria-hidden': 'true' }),
-                h('span', { 'class': 'navMenuOptionText', text: entry.name }));
-        })), after.nextSibling);
+        var glyph = function (name) { return h('span', { 'class': 'material-icons navMenuOptionIcon ' + name, 'aria-hidden': 'true' }); };
+        var menu = h('div', { 'class': 'networkMenuOptions', 'data-np-menu': '' });
+        if (info.menuNested) {
+            var button = h('div', { 'class': 'navMenuOption lnkMediaFolder emby-button' }, glyph('subscriptions'), h('span', { 'class': 'navMenuOptionText', text: info.menuTitle }));
+            menu.appendChild(button);
+            nest(menu, button);
+        } else {
+            menu.appendChild(h('h3', { 'class': 'sidebarHeader', text: info.menuTitle }));
+        }
+        entries.forEach(function (entry) {
+            var a = h('a', { 'class': 'navMenuOption lnkMediaFolder emby-button' + (info.menuNested ? ' np-nested' : ''), href: entry.href }, entry.picture ? entry.picture() : glyph('apps'), h('span', { 'class': 'navMenuOptionText', text: entry.name }));
+            mark(a);
+            menu.appendChild(a);
+        });
+        var home = info.menuNested && drawer.querySelector('a.navMenuOption[href*="home"]');
+        (home || after).after(menu);
     }
 
     function menus() {
@@ -648,6 +966,19 @@
     // ---- Who is signed in ----
 
     var loading = '';
+    var logoTries = 0;
+
+    // The first time, the server looks the logos up while the names are shown.
+    function moreLogos() {
+        var user = userId;
+        if (!user) return;
+        call('NetworkPages/Networks').then(function (answer) {
+            if (user !== userId || !answer.enabled || !info || !info.enabled) return;
+            info.networks.forEach(function (n) { var now = answer.networks.filter(function (o) { return o.key === n.key; })[0]; if (now) n.art = now.art; });
+            if (shown === '*' && !root.querySelector('.np-find:focus')) drawAll();
+            if (answer.moreLogos && logoTries++ < 4) setTimeout(moreLogos, 4000);
+        }).catch(function () { /* the names stay */ });
+    }
 
     function refresh() {
         var a = api();
@@ -664,6 +995,8 @@
             loading = '';
             userId = now;
             info = answer;
+            last = null;
+            if (answer.moreLogos && logoTries++ < 4) setTimeout(moreLogos, 4000);
             menus();
             route();
         }).catch(function () {

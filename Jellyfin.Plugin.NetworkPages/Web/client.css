@@ -21,6 +21,21 @@ html.np-open .skinHeader .pageTitle { visibility: hidden; }
 #np .np-pick[aria-current] { background: var(--np-c); color: var(--np-on, #fff); font-weight: 600; }
 .np-pick img { height: 2em; width: 3.2em; object-fit: cover; border-radius: 1em; display: block; }
 
+/* A line of choices with buttons to move it */
+.np-bar { position: relative; display: flex; align-items: center; }
+.np-bar > .np-switch { flex: 1 1 auto; min-width: 0; scroll-behavior: auto; }
+#np .np-bar > .np-arrow { flex: none; margin-inline-start: .5em; }
+#np .np-bar > .np-arrow:last-child { margin-inline-end: var(--np-edge); }
+.np-mini { position: relative; flex: none; height: 2em; width: 3.4em; border-radius: 1em; overflow: hidden; background: var(--np-c); display: grid; place-items: center; }
+#np .np-pick[aria-current] .np-mini { box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
+.np-mini img { width: 100%; height: 100%; border-radius: 0; }
+.np-mini img.np-art, .np-mini img.np-own { object-fit: contain; padding: .35em .5em; }
+.np-cats { padding-top: .1em; }
+#np .np-cats .np-tab { flex: none; display: flex; align-items: center; white-space: nowrap; }
+#np .np-cats .np-tab:hover { background: rgba(255,255,255,.2); }
+#np .np-cats .np-tab[aria-current] { background: #fff; color: #111; font-weight: 600; }
+img.np-dark { filter: invert(1); }
+
 /* Featured */
 .np-hero { position: relative; margin: .8em var(--np-edge) 0; border-radius: 1.4em; overflow: hidden; background: #14161a; color: #fff; height: clamp(20rem, 52vh, 34rem); }
 .np-slide { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .6s, visibility 0s .6s; }
@@ -66,6 +81,15 @@ html.np-open .skinHeader .pageTitle { visibility: hidden; }
 .np-icon { width: 1.25em; height: 1.25em; fill: currentColor; display: block; flex: none; }
 .np-tools { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; }
 #np .np-tab { height: 2.4em; padding: 0 1.1em; border: 0; border-radius: 2em; background: rgba(255,255,255,.09); }
+.np-line { flex: none; width: 1px; height: 1.6em; background: rgba(255,255,255,.25); }
+#np .np-open-section { display: inline-flex; align-items: center; gap: .15em; border-radius: 8px; }
+#np .np-open-section .np-icon { opacity: .6; transition: transform .15s, opacity .15s; }
+#np .np-open-section:hover .np-icon { opacity: 1; transform: translateX(.2em); }
+[dir=rtl] #np .np-open-section .np-icon, [dir=rtl] #np .np-more-featured .np-icon { scale: -1 1; }
+#np .np-more-featured { position: absolute; z-index: 2; top: 1.1em; inset-inline-end: 1.2em; display: flex; align-items: center; gap: .1em; height: 2.4em; padding: 0 .7em 0 1.1em; border-radius: 2em; background: rgba(0,0,0,.6); font-weight: 600; }
+#np .np-more-featured:hover { background: rgba(0,0,0,.85); }
+.np-filters { padding: 0 var(--np-edge); margin-bottom: 1em; }
+.np-filters select { max-width: 100%; }
 #np .np-tab[aria-pressed=true] { background: var(--np-c); color: var(--np-on, #fff); }
 #np .np-tools select, #np .np-find { height: 2.4em; padding: 0 1em; border: 0; border-radius: 8px; background: rgba(255,255,255,.12); color: inherit; font: inherit; }
 #np .np-tools select option { background: #222; color: #fff; }
@@ -85,6 +109,8 @@ html.np-open .skinHeader .pageTitle { visibility: hidden; }
 .np-tile:hover .np-face, .np-tile:focus-visible .np-face { transform: scale(1.03); box-shadow: 0 0 0 2px #fff, 0 .5em 1.4em rgba(0,0,0,.45); }
 .np-face span { font-size: clamp(1.1em, 2vw, 1.75em); font-weight: 700; padding: 0 .6em; text-align: center; line-height: 1.15; text-shadow: 0 1px 6px rgba(0,0,0,.35); overflow-wrap: anywhere; }
 .np-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 12%; }
+.np-face img.np-art { padding: 14% 17%; filter: drop-shadow(0 1px 5px rgba(0,0,0,.3)); }
+.np-face img.np-art.np-dark { filter: invert(1); }
 .np-face img.np-fill { object-fit: cover; padding: 0; }
 
 /* Title window */
@@ -108,6 +134,15 @@ html.np-open .skinHeader .pageTitle { visibility: hidden; }
 .np-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 1em; }
 
 /* Links in the side menu. The picture is styled by its own class, so a copy of the link keeps its look. */
+.np-nest-head { cursor: pointer; }
+.np-nest-head .np-arrow { flex: none; margin-inline-start: auto; width: 24px; height: 24px; fill: currentColor; transition: transform .2s; }
+.np-nest-head[aria-expanded=false] .np-arrow { transform: rotate(-90deg); }
+[data-np-menu].np-nest li.np-nested > a { padding-inline-start: 2.6em !important; }
+[data-np-menu].np-nest a.np-nested { padding-inline-start: 4.4em !important; }
+ul[data-np-menu].np-nest { padding-top: 0; margin-top: -8px; }
+/* Not display: none, so that plugins that rearrange this menu still count these entries. */
+[data-np-menu].np-folded .np-nested { height: 0; min-height: 0; padding-block: 0 !important; margin-block: 0 !important; overflow: hidden; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .np-nest-head .np-arrow { transition: none; } }
 img.np-mi { width: 28px; height: 18px; object-fit: cover; border-radius: 5px; display: block; }
 .navMenuOption img.np-mi { display: inline-block; vertical-align: middle; margin-inline-end: 1.4em; margin-inline-start: -.1em; }
 

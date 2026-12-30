@@ -46,7 +46,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public override string Name => "Network Pages";
 
-    public override string Description => "A page for each TV network and streaming platform, with what's new, featured and popular there, your own titles from it, and links in the side menu.";
+    public override string Description => "A page for each TV network and streaming platform, with what's new, featured and popular there, your own titles from it, and links in the left menu.";
 
     public override Guid Id => Guid.Parse(PluginGuid);
 

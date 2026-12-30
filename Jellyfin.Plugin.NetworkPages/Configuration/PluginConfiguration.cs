@@ -12,19 +12,25 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>What the administrator changed, one entry per network.</summary>
     public List<NetworkSetting> Networks { get; set; } = new();
 
-    /// <summary>Use the order of <see cref="Networks"/>, with networks that aren't in it after that. Off: most shows first.</summary>
+    /// <summary>Use the order of <see cref="Networks"/>, with networks that aren't in it after that. Off: the most popular platforms, then most shows first.</summary>
     public bool OwnOrder { get; set; }
 
     /// <summary>A network that isn't a well-known one gets a page by itself once the library has this many shows from it.</summary>
     public int MinShows { get; set; } = 3;
 
-    /// <summary>How many networks the side menu lists (0 = only the link to all networks).</summary>
-    public int MenuCount { get; set; } = 8;
+    /// <summary>Also list the well-known networks the library has nothing from, when titles from outside can fill their pages.</summary>
+    public bool ShowKnown { get; set; } = true;
 
-    /// <summary>Show the section in the side menu.</summary>
+    /// <summary>How many networks the left menu lists below "All Networks" (0 = only the link to all networks).</summary>
+    public int MenuCount { get; set; } = 5;
+
+    /// <summary>Put the networks under one item that opens and closes, instead of below a heading.</summary>
+    public bool MenuNested { get; set; } = true;
+
+    /// <summary>Show the section in the left menu.</summary>
     public bool ShowInMenu { get; set; } = true;
 
-    /// <summary>Heading above the links in the side menu.</summary>
+    /// <summary>Name of the item, or heading above the links, in the left menu.</summary>
     public string MenuTitle { get; set; } = "Networks";
 
     // ---- How the pages look ----

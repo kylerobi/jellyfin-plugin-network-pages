@@ -35,11 +35,13 @@ public partial class NetworkList
     private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(2);
 
     private readonly ILibraryManager _library;
+    private readonly SeerrClient _seerr;
     private readonly ConcurrentDictionary<Guid, (DateTimeOffset At, List<Studio> Studios)> _studios = new();
 
-    public NetworkList(ILibraryManager library)
+    public NetworkList(ILibraryManager library, SeerrClient seerr)
     {
         _library = library;
+        _seerr = seerr;
     }
 
     private sealed record Studio(Guid Id, string Name, int Shows, int Movies, string? Logo);
@@ -89,6 +91,11 @@ public partial class NetworkList
         }
 
         var position = settings.Keys.Select((key, i) => (key, i)).ToDictionary(x => x.key, x => x.i, StringComparer.OrdinalIgnoreCase);
+        // Pages of networks this person has nothing from only make sense with titles from outside.
+        var outside = config.ShowKnown && config.ShowMissing && !LibraryMatcher.IsRestricted(user);
+        var fromSeerr = outside && _seerr.IsSet(config);
+        var fromStreaming = outside && StreamingApi.IsSet(config);
+        var country = PageSource.Country(config);
         var networks = new List<Network>();
         foreach (var (key, studios) in groups)
         {
@@ -112,7 +119,11 @@ public partial class NetworkList
 
             var name = First(set?.Name, known?.Name, biggest?.Name, key);
             var show = set?.Show is "yes" or "no" ? set.Show : "auto";
-            var visible = show == "yes" || (show == "auto" && (known is null ? shows >= Math.Max(1, config.MinShows) : shows > 0));
+            var visible = show == "yes" || (show == "auto" && (known is null
+                ? shows >= Math.Max(1, config.MinShows)
+                : shows > 0 || (!known.Names.Any(n => owner.TryGetValue(n, out var o) && !o.Equals(key, StringComparison.OrdinalIgnoreCase)) // merged into another
+                    && (known.Country is null || known.Country == country)
+                    && ((fromStreaming && known.Service is not null) || (fromSeerr && known.TmdbNetwork is not null)))));
             networks.Add(new Network(
                 key,
                 name,
@@ -128,12 +139,18 @@ public partial class NetworkList
                 visible));
         }
 
-        return networks
-            .OrderBy(n => !config.OwnOrder ? 0 : position.GetValueOrDefault(n.Key, int.MaxValue))
+        var usual = UsualOrder(networks, country);
+        return config.OwnOrder ? usual.OrderBy(n => position.GetValueOrDefault(n.Key, int.MaxValue)).ToList() : usual;
+    }
+
+    /// <summary>The most popular platforms, then the networks with the most shows in the library.</summary>
+    public static List<Network> UsualOrder(IEnumerable<Network> networks, string country)
+        => networks
+            .OrderBy(n => KnownNetwork.Popularity(n.Key, country))
             .ThenByDescending(n => n.Shows)
+            .ThenBy(n => KnownNetwork.Position(n.Key))
             .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
-    }
 
     /// <summary>TMDB ids of a few shows from the network, to find out which network it is on TMDB.</summary>
     public IEnumerable<int> SampleShows(Network network)

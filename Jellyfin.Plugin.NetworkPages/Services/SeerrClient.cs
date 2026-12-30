@@ -66,27 +66,43 @@ public class SeerrClient
         return null;
     }
 
-    /// <summary>A network's TMDB id, read from one of its shows.</summary>
-    public async Task<int?> NetworkOfShowAsync(PluginConfiguration config, int show, IReadOnlyList<string> names, CancellationToken ct)
+    /// <summary>A network's TMDB id and logo, read from one of its shows.</summary>
+    public async Task<(int Id, string? Logo)?> NetworkOfShowAsync(PluginConfiguration config, int show, IReadOnlyList<string> names, CancellationToken ct)
     {
         using var client = Create(config);
         var details = await GetAsync(client, $"api/v1/tv/{show}", ct).ConfigureAwait(false);
         foreach (var n in details?["networks"] as JsonArray ?? new())
         {
-            if (Text(n?["name"]) is { } name && names.Contains(name, StringComparer.OrdinalIgnoreCase))
+            if (Text(n?["name"]) is { } name && names.Contains(name, StringComparer.OrdinalIgnoreCase) && Number(n!["id"]) is { } id)
             {
-                return Number(n!["id"]);
+                return (id, Logo(n["logoPath"]));
             }
         }
 
         return null;
     }
 
-    /// <summary>A page of movies or shows of a streaming service (in a country) or a TV network.</summary>
-    public async Task<List<Title>> DiscoverAsync(PluginConfiguration config, string type, int? provider, int? network, string country, DateOnly? from, CancellationToken ct)
+    /// <summary>A network's logo on TMDB, in white.</summary>
+    public async Task<string?> LogoAsync(PluginConfiguration config, int network, CancellationToken ct)
+    {
+        using var client = Create(config);
+        return Logo((await GetAsync(client, $"api/v1/network/{network}", ct).ConfigureAwait(false))?["logoPath"]);
+    }
+
+    /// <summary>A page of movies or shows of a streaming service (in a country) or a TV network, and how many pages there are.</summary>
+    /// <param name="sort">"popular", "new" or "rated".</param>
+    /// <param name="genres">TMDB genre ids, "|" between alternatives.</param>
+    public async Task<(List<Title> Titles, int Pages)> DiscoverAsync(PluginConfiguration config, string type, int? provider, int? network, string country, DateOnly? from, CancellationToken ct, string? genres = null, string sort = "popular", int number = 1)
     {
         var movies = type == "movie";
-        var query = new List<string> { "page=1", "sortBy=popularity.desc" };
+        var date = movies ? "primaryReleaseDate" : "firstAirDate";
+        var order = sort switch
+        {
+            "new" => movies ? "primary_release_date.desc" : "first_air_date.desc",
+            "rated" => "vote_average.desc",
+            _ => "popularity.desc"
+        };
+        var query = new List<string> { $"page={number}", $"sortBy={order}" };
         if (provider is { } p)
         {
             query.Add($"watchProviders={p}");
@@ -97,16 +113,30 @@ public class SeerrClient
             query.Add($"network={network}");
         }
 
+        if (genres is not null)
+        {
+            query.Add($"genre={Uri.EscapeDataString(genres)}");
+        }
+
+        if (sort == "rated")
+        {
+            // A handful of votes can put anything on top.
+            query.Add("voteCountGte=100");
+        }
+
         if (from is { } since)
         {
-            var dates = movies ? "primaryReleaseDate" : "firstAirDate";
-            query.Add($"{dates}Gte={since:yyyy-MM-dd}");
-            query.Add($"{dates}Lte={DateTime.UtcNow:yyyy-MM-dd}");
+            query.Add($"{date}Gte={since:yyyy-MM-dd}");
+        }
+
+        if (from is not null || sort == "new")
+        {
+            query.Add($"{date}Lte={PageSource.Today:yyyy-MM-dd}");
         }
 
         using var client = Create(config);
         var page = await GetAsync(client, $"api/v1/discover/{(movies ? "movies" : "tv")}?{string.Join('&', query)}", ct).ConfigureAwait(false);
-        return (page?["results"] as JsonArray ?? new()).Select(r => ReadTitle(r, type)).OfType<Title>().ToList();
+        return ((page?["results"] as JsonArray ?? new()).Select(r => ReadTitle(r, type)).OfType<Title>().ToList(), Number(page?["totalPages"]) ?? 1);
     }
 
     /// <summary>One movie or show, with its seasons and how far a request for it is.</summary>
@@ -321,8 +351,17 @@ public class SeerrClient
             Image(r["backdropPath"], "w1280"),
             r["voteAverage"] is JsonValue v && v.TryGetValue<double>(out var rating) && rating > 0 ? Math.Round(rating, 1) : null,
             null,
-            string.IsNullOrEmpty(date) ? null : date);
+            string.IsNullOrEmpty(date) ? null : date)
+        {
+            Genres = (r["genreIds"] as JsonArray)?.Select(Number).OfType<int>().Select(g => g.ToString(CultureInfo.InvariantCulture)).ToArray()
+        };
     }
+
+    /// <summary>TMDB can recolour logos. This is the white Seerr itself uses, and the only one asked for: browsers make it dark where needed.</summary>
+    private static string? Logo(JsonNode? path)
+        => Text(path) is { Length: > 1 } p && p[0] == '/' && p.Skip(1).All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')
+            ? Images + "w780_filter(duotone,ffffff,bababa)" + (p.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? p[..^4] + ".png" : p)
+            : null;
 
     private static string? Image(JsonNode? path, string size)
         => Text(path) is { Length: > 1 } p && p[0] == '/' ? Images + size + p : null;

@@ -217,7 +217,8 @@ jobs:
   # so production installs keep the latest tagged release. Beta versions are numbered like test builds
   # (<latest release>.<100 + commit count>), so the next real release outranks them.
   beta:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/beta'
+    # Run workflow on `beta` does the same, for a push that GitHub didn't start a run for.
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/beta'
     needs: build
     runs-on: ubuntu-latest
     permissions:
