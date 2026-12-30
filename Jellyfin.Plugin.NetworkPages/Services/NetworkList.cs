@@ -27,7 +27,11 @@ public record Network(
     IReadOnlyList<string> Names,
     string? Service,
     int? TmdbNetwork,
-    bool Visible);
+    bool Visible)
+{
+    /// <summary>Ids on TMDB that may have its logo, best first.</summary>
+    public IEnumerable<int> LogoIds => (TmdbNetwork is { } id ? new[] { id } : Array.Empty<int>()).Concat(KnownNetwork.ByKey(Key)?.LogoIds ?? Array.Empty<int>());
+}
 
 /// <summary>Puts the list of networks together.</summary>
 public partial class NetworkList

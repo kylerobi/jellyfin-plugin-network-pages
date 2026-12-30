@@ -65,7 +65,7 @@ No platform publishes what it features on its own front page, so **Featured** is
 
 A section's own page goes further than its row. **New** has everything the platform added in the last month, or anything by release date. **Popular** and **Featured** start with the same list as the row and go on with TMDB's most popular titles there (for Featured, from the last two years).
 
-**Categories** and the networks' **logos** come from TMDB through Seerr. Without Seerr, categories only list your library and a network without a logo in your library shows its name.
+**Categories** and the networks' **logos** come from TMDB through Seerr. A network without a logo there gets its app's icon, if it has one, and otherwise its name. Without Seerr, categories only list your library and a network without a logo in your library shows its name.
 
 Answers are kept on the server and refreshed about once a day. The month of new titles is only fetched for platforms whose New page someone opens, and only while there are enough requests left for the rest of the month. The plugin counts its requests to Streaming Availability and stops before your plan's monthly limit.
 
