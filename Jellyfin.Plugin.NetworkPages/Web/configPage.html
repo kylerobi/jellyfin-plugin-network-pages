@@ -86,7 +86,7 @@
                     <input is="emby-checkbox" type="checkbox" id="ShowMissing" />
                     <span>Also show titles that aren't in the library</span>
                 </label>
-                <div class="fieldDescription">People with a parental rating limit or blocked content never see these.</div>
+                <div class="fieldDescription">People with a parental rating limit, tag limits or blocked unrated items never see these. Limiting someone to certain libraries isn't enough.</div>
                 <label class="checkboxContainer">
                     <input is="emby-checkbox" type="checkbox" id="AllowRequests" />
                     <span>Let people request those titles in Seerr</span>
@@ -123,6 +123,11 @@
                 </div>
 
                 <h2 class="sectionTitle">Networks</h2>
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="ShowKnown" />
+                    <span>Also list well-known networks you have nothing from</span>
+                </label>
+                <div class="fieldDescription">Their pages show what's new and popular there. Needs Seerr or a Streaming Availability key. British and Canadian channels are listed when your country is GB or CA.</div>
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="MinShows" label="Shows a lesser-known network needs to get a page by itself" min="1" max="1000" />
                     <div class="fieldDescription">Well-known networks get one as soon as you have a show from them.</div>
@@ -143,7 +148,7 @@
         (function () {
             var pluginId = 'c22e8b9d-6165-4acf-9e3e-a814915ccba3';
             var page = document.querySelector('#NetworkPagesConfig');
-            var CHECKS = ['Enabled', 'ShowMissing', 'AllowRequests', 'ShowInMenu'];
+            var CHECKS = ['Enabled', 'ShowKnown', 'ShowMissing', 'AllowRequests', 'ShowInMenu'];
             var TEXTS = ['StreamingApiKey', 'SeerrUrl', 'SeerrApiKey', 'Country', 'Look', 'Cards', 'MenuTitle', 'SeerrSourcePluginId'];
             var NUMBERS = { StreamingMonthlyLimit: 1000, MenuCount: 8, MinShows: 3 };
             var ROWS = { featured: 'Featured', 'new': 'New', popular: 'Popular', library: 'In your library' };

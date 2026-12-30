@@ -18,6 +18,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>A network that isn't a well-known one gets a page by itself once the library has this many shows from it.</summary>
     public int MinShows { get; set; } = 3;
 
+    /// <summary>Also list the well-known networks the library has nothing from, when titles from outside can fill their pages.</summary>
+    public bool ShowKnown { get; set; } = true;
+
     /// <summary>How many networks the side menu lists (0 = only the link to all networks).</summary>
     public int MenuCount { get; set; } = 8;
 

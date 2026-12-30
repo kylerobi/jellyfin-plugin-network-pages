@@ -46,9 +46,14 @@ public class LibraryMatcher
     }
 
     /// <summary>
-    /// Whether someone has limits on what they may watch. Titles outside the library have no rating to check those against,
-    /// so they aren't shown to them.
+    /// Whether someone has limits on what they may watch: a rating limit, blocked or allowed tags, or blocked unrated items.
+    /// Titles outside the library can't be checked against those, so they aren't shown to them. Not having every library isn't
+    /// such a limit (Jellyfin's own UserHasContentRestrictions counts that too).
     /// </summary>
     public static bool IsRestricted(User user)
-        => user.MaxParentalRatingScore is not null || new InternalItemsQuery(user).UserHasContentRestrictions;
+    {
+        var query = new InternalItemsQuery(user);
+        return user.MaxParentalRatingScore is not null || query.BlockUnratedItems.Length > 0
+            || query.ExcludeInheritedTags.Length > 0 || query.IncludeInheritedTags.Length > 0;
+    }
 }

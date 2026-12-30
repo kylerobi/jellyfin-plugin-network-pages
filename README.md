@@ -44,13 +44,14 @@ Answers are kept on the server and refreshed about once a day. The plugin counts
 - API keys stay on the server. They never reach the browser of someone who isn't an administrator, and never the log.
 - Only signed-in people can open the pages, and each person only sees library titles they have access to.
 - Requests are made as the person's own Seerr user, so their limits and your approval rules apply. People without a Seerr account can't request.
-- People with a parental rating limit or blocked content never see titles that aren't in the library.
+- People with a parental rating limit, blocked or allowed tags, or blocked unrated items never see titles that aren't in the library. Not having access to every library doesn't count as a limit, so give children's accounts a rating limit.
 - The plugin asks Streaming Availability and Seerr about networks and titles only. It sends them nothing about who is watching. Pictures of titles you don't have are loaded by the browser from TMDB or Streaming Availability.
 
 ## Good to know
 
 - The pages work in Jellyfin's web client and in apps that use it. Apps with their own screens, such as most TV apps, don't show them.
-- A network appears once your library has enough shows from it (you choose how many). Each one can also be shown or hidden by hand.
+- About 60 well-known networks and platforms are listed from the start, once Seerr or a Streaming Availability key is set up. You can switch that off, so only networks you have shows from are listed.
+- Any other network appears once your library has enough shows from it (you choose how many). Each one can also be shown or hidden by hand.
 - Networks come from the studio of each show, so libraries without metadata have none.
 
 Streaming data by the [Streaming Availability API by Movie of the Night](https://www.movieofthenight.com/about/api). Title data from [TMDB](https://www.themoviedb.org), streaming services from [JustWatch](https://www.justwatch.com). This plugin isn't endorsed or certified by TMDB, or connected with any of the networks.
