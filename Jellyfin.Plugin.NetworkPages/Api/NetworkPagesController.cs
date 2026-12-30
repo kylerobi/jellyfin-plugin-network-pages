@@ -83,6 +83,7 @@ public class NetworkPagesController : ControllerBase
             showInMenu = config.ShowInMenu,
             menuTitle = string.IsNullOrWhiteSpace(config.MenuTitle) ? "Networks" : config.MenuTitle.Trim(),
             menuNested = config.MenuNested,
+            menuInLibraries = HeaderTab.IsTabsAndMenus,
             replaceKefinTweaks = config.ReplaceKefinTweaksRows,
             replaceJellyfinEnhanced = config.ReplaceJellyfinEnhancedRows,
             menuCount = Math.Clamp(config.MenuCount, 0, 50),

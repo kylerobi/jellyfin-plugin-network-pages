@@ -846,6 +846,8 @@
         // The section keeps this name, so Tabs and Menus knows it again when the heading changes.
         a.setAttribute('data-menu-section', 'Networks');
         a.setAttribute('data-menu-title', info.menuTitle);
+        // Where Tabs and Menus puts the section until someone moves it.
+        a.setAttribute('data-menu-inside', 'Libraries');
         if (!info.menuNested) return;
         a.setAttribute('data-menu-nested', info.menuTitle);
         a.setAttribute('data-menu-icon', 'subscriptions');
@@ -902,7 +904,11 @@
             });
             ul.appendChild(li);
         });
-        // Nested, it's one more entry below Home and Favorites.
+        // Nested, it's one more entry: below the libraries with Tabs and Menus, otherwise below Home and Favorites.
+        if (info.menuNested && info.menuInLibraries && list.querySelector('a[href*="topParentId="],a[href*="parentId="]')) {
+            list.after(ul);
+            return;
+        }
         var home = info.menuNested && box.querySelector('a[href="#/home"]');
         if (home && home.closest('ul')) {
             home.closest('ul').after(ul);
@@ -943,7 +949,7 @@
             mark(a);
             menu.appendChild(a);
         });
-        var home = info.menuNested && drawer.querySelector('a.navMenuOption[href*="home"]');
+        var home = info.menuNested && !info.menuInLibraries && drawer.querySelector('a.navMenuOption[href*="home"]');
         (home || after).after(menu);
     }
 

@@ -38,7 +38,7 @@ On the home screen, in place of KefinTweaks' network row:
 
 Without either, the pages show titles from your library only.
 
-**Tabs and Menus:** Network Pages is meant to run together with [Tabs and Menus](https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus), which gives the networks their own section in the left menu and keeps this plugin's settings under one item in the Dashboard's menu. If that plugin is missing, the settings page offers to install it; if you still have Custom Tabs, it offers to replace it and keeps your tabs and settings. Network Pages works without it too.
+**Tabs and Menus:** Network Pages is meant to run together with [Tabs and Menus](https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus), which gives the networks their own section in the left menu, inside **Libraries** until you move it, and keeps this plugin's settings under one item in the Dashboard's menu. If that plugin is missing, the settings page offers to install it; if you still have Custom Tabs, it offers to replace it and keeps your tabs and settings. Network Pages works without it too.
 
 ## Install
 
@@ -100,7 +100,7 @@ Answers are kept on the server and refreshed about once a day. The month of new 
 ## Compatibility
 
 - **Required:** Jellyfin 12 or newer. No other plugin.
-- **Works best with:** Tabs and Menus 2.2.0 or newer. With an older version, a heading you change here doesn't reach a left menu that was edited there.
+- **Works best with:** Tabs and Menus 2.3.0 or newer. Before 2.3.0, an edited left menu starts with the networks below Home instead of inside Libraries. Before 2.2.0, a heading you change here doesn't reach a left menu that was edited there.
 - **Tested with:** Jellyfin 12.4 in Docker, in the new and the classic layout and on a phone screen, alone and together with Tabs and Menus, Jellyfin Enhanced and KefinTweaks, with a library of 1,600 shows and 3,000 movies. The header tab with Tabs and Menus 2.2.0 and with Custom Tabs, and the home screen section with Home Screen Sections 3.0, both built from their source for Jellyfin 12. Seerr and Streaming Availability were stand-ins in these tests.
 - **Not tested:** right-to-left languages, and TV apps that show Jellyfin's web client.
 

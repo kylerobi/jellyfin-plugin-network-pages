@@ -24,6 +24,9 @@ public static class HeaderTab
         return plugin is null ? ("missing", null) : (Tabs(plugin).Cast<object>().Any(t => IsOurs(t) && Read(t, "Enabled") is not false) ? "on" : "off", (string?)Read(plugin, "Name"));
     }
 
+    /// <summary>Tabs and Menus also arranges the left menu. Custom Tabs, its older name, doesn't.</summary>
+    public static bool IsTabsAndMenus => Find() is { } plugin && Read(plugin, "Name") is "Tabs and Menus";
+
     /// <summary>Adds the tab, or takes it out. Everything else in those settings stays as it is. False when there is no plugin for it.</summary>
     public static bool Set(bool on, string title)
     {
