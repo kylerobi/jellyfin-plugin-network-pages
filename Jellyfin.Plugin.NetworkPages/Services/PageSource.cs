@@ -14,7 +14,12 @@ namespace Jellyfin.Plugin.NetworkPages.Services;
 /// </summary>
 public class PageSource
 {
+    /// <summary>How far a category can be browsed, in pages of up to 40 titles.</summary>
+    public const int MaxPages = 50;
+
     private const int RowLength = 24;
+
+    private const int BrowsedPages = 1000;
 
     /// <summary>Requests one network costs each time it is refreshed from the Streaming Availability API.</summary>
     private const int RequestsPerRefresh = 3;
@@ -31,6 +36,8 @@ public class PageSource
     private readonly ConcurrentDictionary<string, Lazy<Task<PageRows>>> _running = new();
     private readonly ConcurrentDictionary<string, PageRows> _pages = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _retryAt = new();
+    private readonly ConcurrentDictionary<string, (int? Provider, int? Tmdb, DateTimeOffset Until)> _sources = new();
+    private readonly ConcurrentDictionary<string, (Lazy<Task<(List<Title> Titles, bool More)>> Page, DateTimeOffset Until)> _browsed = new();
 
     public PageSource(SeerrClient seerr, StreamingApi streaming, NetworkList networks, ILogger<PageSource> logger)
     {
@@ -123,6 +130,8 @@ public class PageSource
     {
         _pages.Clear();
         _retryAt.Clear();
+        _sources.Clear();
+        _browsed.Clear();
         if (Directory.Exists(CacheFolder))
         {
             foreach (var file in Directory.EnumerateFiles(CacheFolder, "*.json"))
@@ -206,17 +215,25 @@ public class PageSource
         }
     }
 
-    /// <summary>Fills the rows that are still empty with TMDB's release dates and popularity.</summary>
-    private async Task AddFromSeerrAsync(PageRows rows, Network network, PluginConfiguration config, CancellationToken ct)
+    /// <summary>
+    /// How Seerr finds a network's titles: as a streaming service in the country, or as a TV network on TMDB. Both null when it can't.
+    /// </summary>
+    public async Task<(int? Provider, int? Tmdb)> SourceAsync(Network network, PluginConfiguration config, CancellationToken ct)
     {
         var country = Country(config);
+        var key = $"{network.Key}|{country}|{string.Join('|', network.Names)}";
+        if (_sources.TryGetValue(key, out var known) && known.Until > DateTimeOffset.UtcNow)
+        {
+            return (known.Provider, known.Tmdb);
+        }
+
         var provider = await _seerr.ProviderAsync(config, country, network.Names, ct).ConfigureAwait(false);
         var tmdb = network.TmdbNetwork;
         if (provider is null && tmdb is null)
         {
             foreach (var show in _networks.SampleShows(network))
             {
-                tmdb = await _seerr.NetworkOfShowAsync(config, show, network.Names, ct).ConfigureAwait(false);
+                tmdb = (await _seerr.NetworkOfShowAsync(config, show, network.Names, ct).ConfigureAwait(false))?.Id;
                 if (tmdb is not null)
                 {
                     break;
@@ -224,6 +241,74 @@ public class PageSource
             }
         }
 
+        _sources[key] = (provider, tmdb, DateTimeOffset.UtcNow.AddHours(12));
+        return (provider, tmdb);
+    }
+
+    /// <summary>One page of a network's titles in a category, and whether there are more. The same for everyone, so kept for a while.</summary>
+    public async Task<(List<Title> Titles, bool More)> BrowseAsync(Network network, Category category, string sort, int number, PluginConfiguration config, CancellationToken ct)
+    {
+        var key = $"{network.Key}|{Country(config)}|{category.Key}|{sort}|{number}";
+        if (_browsed.TryGetValue(key, out var known) && known.Until > DateTimeOffset.UtcNow)
+        {
+            return await known.Page.Value.WaitAsync(ct).ConfigureAwait(false);
+        }
+
+        if (_browsed.Count >= BrowsedPages)
+        {
+            foreach (var old in _browsed.OrderBy(b => b.Value.Until).Take(BrowsedPages / 4).ToList())
+            {
+                _browsed.TryRemove(old.Key, out _);
+            }
+        }
+
+        // One fetch however many people ask, not tied to any one of them.
+        var made = (Page: new Lazy<Task<(List<Title> Titles, bool More)>>(() => Task.Run(() => FetchCategoryAsync(network, category, sort, number, config))), Until: DateTimeOffset.UtcNow.AddHours(6));
+        var entry = _browsed.AddOrUpdate(key, made, (_, there) => there.Until > DateTimeOffset.UtcNow ? there : made);
+        try
+        {
+            return await entry.Page.Value.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch when (entry.Page.Value.IsFaulted || entry.Page.Value.IsCanceled)
+        {
+            _browsed.TryRemove(new(key, entry));
+            throw;
+        }
+    }
+
+    private async Task<(List<Title> Titles, bool More)> FetchCategoryAsync(Network network, Category category, string sort, int number, PluginConfiguration config)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        try
+        {
+            var (provider, tmdb) = await SourceAsync(network, config, limit.Token).ConfigureAwait(false);
+            async Task<(List<Title> Titles, int Pages)> Of(string type, string? genres) => genres is null || (provider is null && (tmdb is null || type == "movie"))
+                ? (new List<Title>(), 0)
+                : await _seerr.DiscoverAsync(config, type, provider, tmdb, Country(config), null, limit.Token, genres, sort, number).ConfigureAwait(false);
+
+            var shows = Of("tv", category.Shows);
+            var movies = Of("movie", category.Movies);
+            await Task.WhenAll(shows, movies).ConfigureAwait(false);
+            var (s, m) = (shows.Result, movies.Result);
+            var titles = sort switch
+            {
+                "new" => s.Titles.Concat(m.Titles).Where(IsOut).OrderByDescending(t => t.Date, StringComparer.Ordinal).ToList(),
+                "rated" => s.Titles.Concat(m.Titles).OrderByDescending(t => t.Rating).ToList(),
+                _ => InTurn(s.Titles, m.Titles)
+            };
+            return (titles.Where(t => t.Poster is not null).ToList(), number < MaxPages && (number < s.Pages || number < m.Pages));
+        }
+        catch (OperationCanceledException)
+        {
+            throw new ReadableException("Seerr took too long to answer.");
+        }
+    }
+
+    /// <summary>Fills the rows that are still empty with TMDB's release dates and popularity.</summary>
+    private async Task AddFromSeerrAsync(PageRows rows, Network network, PluginConfiguration config, CancellationToken ct)
+    {
+        var country = Country(config);
+        var (provider, tmdb) = await SourceAsync(network, config, ct).ConfigureAwait(false);
         if (provider is null && tmdb is null)
         {
             return;
@@ -232,8 +317,8 @@ public class PageSource
         // A TV network only has shows; a streaming service has both.
         async Task<List<Title>> Both(DateOnly? from)
         {
-            var shows = await _seerr.DiscoverAsync(config, "tv", provider, tmdb, country, from, ct).ConfigureAwait(false);
-            var movies = provider is null ? new List<Title>() : await _seerr.DiscoverAsync(config, "movie", provider, null, country, from, ct).ConfigureAwait(false);
+            var (shows, _) = await _seerr.DiscoverAsync(config, "tv", provider, tmdb, country, from, ct).ConfigureAwait(false);
+            var movies = provider is null ? new List<Title>() : (await _seerr.DiscoverAsync(config, "movie", provider, null, country, from, ct).ConfigureAwait(false)).Titles;
             return InTurn(shows, movies);
         }
 

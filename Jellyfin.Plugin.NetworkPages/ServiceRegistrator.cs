@@ -19,6 +19,7 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<StreamingApi>();
         serviceCollection.AddSingleton<NetworkList>();
         serviceCollection.AddSingleton<PageSource>();
+        serviceCollection.AddSingleton<LogoSource>();
         serviceCollection.AddSingleton<LibraryMatcher>();
         serviceCollection.AddSingleton<WebHooks>();
         serviceCollection.AddTransient<IStartupFilter, WebHooksStartupFilter>();

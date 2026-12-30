@@ -45,6 +45,34 @@ public class LibraryMatcher
         return found;
     }
 
+    /// <summary>How many of a network's titles someone has in each category.</summary>
+    public Dictionary<string, int> Categories(User user, Network network)
+    {
+        var count = new Dictionary<string, int>();
+        if (network.StudioIds.Count == 0)
+        {
+            return count;
+        }
+
+        var items = _library.GetItemList(new InternalItemsQuery(user)
+        {
+            IncludeItemTypes = new[] { BaseItemKind.Series, BaseItemKind.Movie },
+            StudioIds = network.StudioIds.ToArray(),
+            Recursive = true,
+            DtoOptions = new DtoOptions(false) { Fields = new[] { ItemFields.Genres } }
+        });
+        foreach (var category in Category.All)
+        {
+            var n = items.Count(i => i.Genres.Any(g => category.Genres.Contains(g, StringComparer.OrdinalIgnoreCase)));
+            if (n > 0)
+            {
+                count[category.Key] = n;
+            }
+        }
+
+        return count;
+    }
+
     /// <summary>
     /// Whether someone has limits on what they may watch: a rating limit, blocked or allowed tags, or blocked unrated items.
     /// Titles outside the library can't be checked against those, so they aren't shown to them. Not having every library isn't

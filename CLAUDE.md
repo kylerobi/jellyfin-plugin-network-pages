@@ -11,6 +11,8 @@ Jellyfin plugin (C#, `Jellyfin.Plugin.NetworkPages/`) with a page for each TV ne
 - People with a rating limit or blocked content get library titles only, decided on the server.
 - Library matching needs `ItemFields.ProviderIds` in `DtoOptions`; studio counts need `ItemCounts`.
 - Everything from outside goes in with `textContent`; colours and logo addresses are checked on the server.
+- `Category` maps each category to TMDB's genres (different for shows and movies) and to the library's genre names. `PageSource.BrowseAsync` keeps browsed pages in memory. Networks that aren't streaming services only have shows.
+- `LogoSource` looks logos up once through Seerr, in the background, and keeps only their addresses. The browser loads them from TMDB. Don't put logos in this repository: they are the networks' trademarks.
 - Menu links carry `data-menu-section="Networks"`: the Tabs and Menus plugin puts them in a foldable section. Their picture is `img.np-mi` inside `.MuiListItemIcon-root`. Keep all three.
 - In `configPage.html`, make Jellyfin's elements with `document.createElement(tag, 'is-name')`, and use the page's own `send()` rather than `ApiClient.ajax`, which breaks uploads and hides error messages.
 

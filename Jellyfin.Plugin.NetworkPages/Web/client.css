@@ -21,6 +21,21 @@ html.np-open .skinHeader .pageTitle { visibility: hidden; }
 #np .np-pick[aria-current] { background: var(--np-c); color: var(--np-on, #fff); font-weight: 600; }
 .np-pick img { height: 2em; width: 3.2em; object-fit: cover; border-radius: 1em; display: block; }
 
+/* A line of choices with buttons to move it */
+.np-bar { position: relative; display: flex; align-items: center; }
+.np-bar > .np-switch { flex: 1 1 auto; min-width: 0; scroll-behavior: auto; }
+#np .np-bar > .np-arrow { flex: none; margin-inline-start: .5em; }
+#np .np-bar > .np-arrow:last-child { margin-inline-end: var(--np-edge); }
+.np-mini { position: relative; flex: none; height: 2em; width: 3.4em; border-radius: 1em; overflow: hidden; background: var(--np-c); display: grid; place-items: center; }
+#np .np-pick[aria-current] .np-mini { box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
+.np-mini img { width: 100%; height: 100%; border-radius: 0; }
+.np-mini img.np-art, .np-mini img.np-own { object-fit: contain; padding: .35em .5em; }
+.np-cats { padding-top: .1em; }
+#np .np-cats .np-tab { flex: none; display: flex; align-items: center; white-space: nowrap; }
+#np .np-cats .np-tab:hover { background: rgba(255,255,255,.2); }
+#np .np-cats .np-tab[aria-current] { background: #fff; color: #111; font-weight: 600; }
+img.np-dark { filter: invert(1); }
+
 /* Featured */
 .np-hero { position: relative; margin: .8em var(--np-edge) 0; border-radius: 1.4em; overflow: hidden; background: #14161a; color: #fff; height: clamp(20rem, 52vh, 34rem); }
 .np-slide { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .6s, visibility 0s .6s; }
@@ -85,6 +100,8 @@ html.np-open .skinHeader .pageTitle { visibility: hidden; }
 .np-tile:hover .np-face, .np-tile:focus-visible .np-face { transform: scale(1.03); box-shadow: 0 0 0 2px #fff, 0 .5em 1.4em rgba(0,0,0,.45); }
 .np-face span { font-size: clamp(1.1em, 2vw, 1.75em); font-weight: 700; padding: 0 .6em; text-align: center; line-height: 1.15; text-shadow: 0 1px 6px rgba(0,0,0,.35); overflow-wrap: anywhere; }
 .np-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 12%; }
+.np-face img.np-art { padding: 14% 17%; filter: drop-shadow(0 1px 5px rgba(0,0,0,.3)); }
+.np-face img.np-art.np-dark { filter: invert(1); }
 .np-face img.np-fill { object-fit: cover; padding: 0; }
 
 /* Title window */

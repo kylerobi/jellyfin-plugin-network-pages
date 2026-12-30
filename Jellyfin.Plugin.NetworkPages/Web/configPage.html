@@ -213,7 +213,7 @@
                 var face = el('span', { 'class': 'npc-face' });
                 function drawFace() {
                     face.style.background = n.Colour || n.colour;
-                    var logo = n.Logo || n.logo;
+                    var logo = n.Logo || n.art || n.logo;
                     face.replaceChildren(logo ? el('img', { alt: '', src: picture(logo) }) : el('span', { text: (n.Name || n.name).slice(0, 1).toUpperCase() }));
                 }
                 var name = el('strong', { text: n.Name || n.name });
