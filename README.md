@@ -1,0 +1,56 @@
+# Network Pages
+
+A Jellyfin plugin that gives each TV network and streaming platform its own page: Netflix, HBO Max, AMC and so on.
+
+- **Side menu:** the networks you have the most from, and a link to all of them.
+- **A page for each network:** what's featured, new and popular there, then everything you have from it. A bar at the top switches to another network.
+- **Requests:** titles you don't have are marked with a plus. Pick one to read about it and request it (movies, or the seasons you choose) through Seerr, without leaving the page.
+- **Your look:** the network's colour or your theme's, posters or wide pictures, your own names, colours and logos, and the order of the networks and the rows.
+
+![A network's page](docs/screenshots/1-network-page.png)
+![New and popular](docs/screenshots/2-new-and-popular.png)
+![Requesting seasons](docs/screenshots/3-request.png)
+![All networks](docs/screenshots/4-all-networks.png)
+
+## Requirements
+
+- Jellyfin 12.
+- Optional: [Seerr](https://github.com/seerr-team/seerr), for requests and for the lists of TV networks.
+- Optional: a free [Streaming Availability](https://developers.movieofthenight.com/) API key, for what each platform really added and its own top list.
+
+Without either, the pages show titles from your library only.
+
+## Install
+
+1. In Jellyfin, open **Dashboard → Plugins → Manage Repositories** and add `https://raw.githubusercontent.com/kylerobi/jellyfin-plugin-repo/main/manifest.json`.
+2. Install **Network Pages** from the catalog and restart Jellyfin.
+3. Open **Dashboard → Plugins → Network Pages**. Enter the Streaming Availability key, choose where the Seerr address and key come from, and press the test buttons.
+4. Reload Jellyfin in the browser.
+
+## Where the titles come from
+
+| Row | With a Streaming Availability key | With Seerr only | With neither |
+| --- | --- | --- | --- |
+| New | What the platform added lately, with dates and new seasons | Newest releases on that platform or network | Newest in your library |
+| Popular | The platform's own top list (Netflix, Prime Video, Disney+, Apple TV+, HBO Max, Crunchyroll) | Most popular on TMDB for that platform or network | Best rated in your library |
+| Featured | The biggest of the new and popular titles | The same | Picked from your library |
+
+No platform publishes what it features on its own front page, so **Featured** is a pick from the other two rows.
+
+Answers are kept on the server and refreshed about once a day. The plugin counts its requests to Streaming Availability and stops before your plan's monthly limit.
+
+## Privacy and security
+
+- API keys stay on the server. They never reach the browser of someone who isn't an administrator, and never the log.
+- Only signed-in people can open the pages, and each person only sees library titles they have access to.
+- Requests are made as the person's own Seerr user, so their limits and your approval rules apply. People without a Seerr account can't request.
+- People with a parental rating limit or blocked content never see titles that aren't in the library.
+- The plugin asks Streaming Availability and Seerr about networks and titles only. It sends them nothing about who is watching. Pictures of titles you don't have are loaded by the browser from TMDB or Streaming Availability.
+
+## Good to know
+
+- The pages work in Jellyfin's web client and in apps that use it. Apps with their own screens, such as most TV apps, don't show them.
+- A network appears once your library has enough shows from it (you choose how many). Each one can also be shown or hidden by hand.
+- Networks come from the studio of each show, so libraries without metadata have none.
+
+Streaming data by the [Streaming Availability API by Movie of the Night](https://www.movieofthenight.com/about/api). Title data from [TMDB](https://www.themoviedb.org), streaming services from [JustWatch](https://www.justwatch.com). This plugin isn't endorsed or certified by TMDB, or connected with any of the networks.

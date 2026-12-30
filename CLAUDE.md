@@ -1,0 +1,38 @@
+# Working on this repository
+
+Jellyfin plugin (C#, `Jellyfin.Plugin.NetworkPages/`) with a page for each TV network and streaming platform, links in the side menu and requests through Seerr. Targets **Jellyfin 12 / .NET 10 only**. See README.md.
+
+## How it works
+
+- Pages live on Jellyfin's own list route (`#/list?studioId=..&network=<key>`, or `type=nextup` when there is no studio; `networks=all` for all). `client.js` hides Jellyfin's list (`html.np-open`) and draws `<main id="np">` in the body, so back and the header keep working. Never change elements of Jellyfin's own page.
+- `NetworkList` groups the library's studios into networks (`Known` holds names, aliases and colours). `PageSource` keeps each network's lists on disk, fetches one network once however many people ask, and serves the old list while it refreshes. A failed fetch must never count as fresh.
+- `StreamingApi` (3 calls per platform per refresh) counts calls in a file and stops below the monthly limit. `SeerrSource`/`SeerrClient` take the key from this plugin's settings or from another plugin that has it.
+- **Requests must carry the person's own Seerr user** (`X-API-User`). Without it Seerr requests as the owner. No matching user means no request.
+- People with a rating limit or blocked content get library titles only, decided on the server.
+- Library matching needs `ItemFields.ProviderIds` in `DtoOptions`; studio counts need `ItemCounts`.
+- Everything from outside goes in with `textContent`; colours and logo addresses are checked on the server.
+- Menu links carry `data-menu-section="Networks"`: the Tabs and Menus plugin puts them in a foldable section. Their picture is `img.np-mi` inside `.MuiListItemIcon-root`. Keep all three.
+- In `configPage.html`, make Jellyfin's elements with `document.createElement(tag, 'is-name')`, and use the page's own `send()` rather than `ApiClient.ajax`, which breaks uploads and hides error messages.
+
+## Test builds before pull requests
+
+The maintainer tests every change on their own server **before** a PR is opened, through the beta catalog (no zip files):
+1. Commit on the working branch and push. **Don't open a PR yet.**
+2. Ask the maintainer, then push the same commit to `beta`. The workflow publishes `beta-<version>` and adds it to `manifest-beta.json` (KyleRobi Beta catalog). Tell them the version and what to test.
+3. Open the PR only after they confirm it works.
+
+Test builds are numbered `<latest release>.<100 + commit count>` (`0.1.0.<n>` before the first release).
+
+## Testing
+
+- Docker `jellyfin/jellyfin:latest` with the DLL in `/config/plugins/NetworkPages_<v>/`, and small stand-ins for Seerr and Streaming Availability. `NETWORKPAGES_TEST_STREAMING_URL` replaces the latter's address.
+- Check both layouts (`localStorage.layout` = `desktop` and `desktop-legacy`), a phone, a Jellyfin with a base URL, someone with a rating limit, someone without a Seerr account, and each source being down.
+
+## Releases
+
+- v0.x are betas; v1.0.0 is the first production release.
+- Releases happen after the PR is merged, from the latest `main`, with the **Publish release** button, only after asking the maintainer and getting a yes each time:
+  `gh api -X POST repos/kylerobi/jellyfin-plugin-network-pages/actions/workflows/build.yml/dispatches -f ref=main -f 'inputs[release_version]=X.Y.Z' -f 'inputs[changelog]=What changed, for people updating'`
+- Never delete or recreate a release after the workflow ran; never edit `manifest.json` by hand except to remove a broken entry or reword a changelog. A release's version can't be reused.
+- After any beta or release, refresh the catalog: `gh api -X POST repos/kylerobi/jellyfin-plugin-repo/actions/workflows/update-catalog.yml/dispatches -f ref=main`.
+- Changelogs are for users, in plain words (`Changelog:` lines in commit messages; `Changelog: none` to skip).
