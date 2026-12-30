@@ -1,6 +1,6 @@
 # Working on this repository
 
-Jellyfin plugin (C#, `Jellyfin.Plugin.NetworkPages/`) with a page for each TV network and streaming platform, links in the side menu and requests through Seerr. Targets **Jellyfin 12 / .NET 10 only**. See README.md.
+Jellyfin plugin (C#, `Jellyfin.Plugin.NetworkPages/`) with a page for each TV network and streaming platform, links in the left menu and requests through Seerr. Targets **Jellyfin 12 / .NET 10 only**. See README.md.
 
 ## How it works
 
@@ -13,7 +13,7 @@ Jellyfin plugin (C#, `Jellyfin.Plugin.NetworkPages/`) with a page for each TV ne
 - Everything from outside goes in with `textContent`; colours and logo addresses are checked on the server.
 - `Category` maps each category to TMDB's genres (different for shows and movies) and to the library's genre names. `PageSource.BrowseAsync` keeps browsed pages in memory. Networks that aren't streaming services only have shows.
 - `LogoSource` looks logos up once through Seerr, in the background, and keeps only their addresses. The browser loads them from TMDB. Don't put logos in this repository: they are the networks' trademarks.
-- The settings page has tabs: Pages, Networks, Side menu, Connections. Put a new setting on the tab it belongs to, inside a card. A wrong value opens its own tab on Save, so give fields `min`/`max`/`maxlength` or check them in the submit handler with `openTab`.
+- The settings page has tabs: Pages, Networks, Left menu, Connections. Put a new setting on the tab it belongs to, inside a card. A wrong value opens its own tab on Save, so give fields `min`/`max`/`maxlength` or check them in the submit handler with `openTab`.
 - Menu links carry `data-menu-section="Networks"`: the Tabs and Menus plugin puts them in a foldable section. Their picture is `img.np-mi` inside `.MuiListItemIcon-root`. Keep all three.
 - In `configPage.html`, make Jellyfin's elements with `document.createElement(tag, 'is-name')`, and use the page's own `send()` rather than `ApiClient.ajax`, which breaks uploads and hides error messages.
 
@@ -44,4 +44,4 @@ Test builds are numbered `<latest release>.<100 + commit count>` (`0.1.0.<n>` be
 
 The settings page starts with a notice that asks for the Tabs and Menus plugin (`needsTabsAndMenus`). Every plugin of the catalog has the same block; its source is `docs/needs-tabs-and-menus.html` in jellyfin-plugin-tabs-and-menus. Change it there first, then copy it. A production release needs Tabs and Menus 2.1.0 or newer in the main catalog first, or its button finds nothing to install. Tabs and Menus lists this plugin's settings under its Dashboard item by the manifest's `owner`, so keep that.
 
-When Tabs and Menus runs and its settings page has a part with the id `networkPagesMenu`, the Side menu tab links there (`findMenuEditor`). The values (`ShowInMenu`, `MenuTitle`, `MenuCount`) stay in this plugin's settings either way, and saving here must not write over what was changed there.
+When Tabs and Menus runs and its settings page has a part with the id `networkPagesMenu`, the Left menu tab links there (`findMenuEditor`). The values (`ShowInMenu`, `MenuTitle`, `MenuCount`) stay in this plugin's settings either way, and saving here must not write over what was changed there.

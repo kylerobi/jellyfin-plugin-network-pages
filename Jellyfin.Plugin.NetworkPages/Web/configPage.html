@@ -159,7 +159,7 @@
             <div class="npc-tabs" id="npcTabs">
                 <button type="button" class="npc-on" data-tab="pages">Pages</button>
                 <button type="button" data-tab="networks">Networks</button>
-                <button type="button" data-tab="menu">Side menu</button>
+                <button type="button" data-tab="menu">Left menu</button>
                 <button type="button" data-tab="sources">Connections</button>
             </div>
             <form id="npcForm">
@@ -224,7 +224,7 @@
                 </section>
                 <section class="npc-card">
                 <h2>Your networks</h2>
-                <div class="fieldDescription">The order here is also the order in the side menu and at the top of the pages. The pencil changes a network's name, colour and logo.</div>
+                <div class="fieldDescription">The order here is also the order in the left menu and at the top of the pages. The pencil changes a network's name, colour and logo.</div>
                 <div class="npc-tools">
                     <input type="search" id="npcFind" placeholder="Find a network" aria-label="Find a network" autocomplete="off" />
                     <button is="emby-button" type="button" id="npcSort" class="raised emby-button npc-round"><span>Sort by number of shows</span></button>
@@ -236,15 +236,15 @@
             </div>
             <div class="npc-tab" data-tab="menu">
                 <section class="npc-card">
-                <h2>Side menu</h2>
+                <h2>Left menu</h2>
                 <div id="npcMenuThere" hidden>
-                    <div class="fieldDescription">The heading and the number of networks are edited in Tabs and Menus, together with the rest of the side menu. Which networks come first is set on the Networks tab here.</div>
-                    <div class="npc-buttons"><a is="emby-linkbutton" class="raised emby-button npc-round npc-green" href="#/configurationpage?name=Tabs%20and%20Menus&amp;section=networks"><span>Edit the side menu in Tabs and Menus</span></a></div>
+                    <div class="fieldDescription">The heading and the number of networks are edited in Tabs and Menus, together with the rest of the left menu. Which networks come first is set on the Networks tab here.</div>
+                    <div class="npc-buttons"><a is="emby-linkbutton" class="raised emby-button npc-round npc-green" href="#/configurationpage?name=Tabs%20and%20Menus&amp;section=networks"><span>Edit the left menu in Tabs and Menus</span></a></div>
                 </div>
                 <div id="npcMenuHere">
                 <label class="checkboxContainer">
                     <input is="emby-checkbox" type="checkbox" id="ShowInMenu" />
-                    <span>Show networks in the side menu</span>
+                    <span>Show networks in the left menu</span>
                 </label>
                 <div id="npcMenuMore">
                 <div class="inputContainer">
@@ -457,7 +457,7 @@
                 $('npcRequests').hidden = !$('ShowMissing').checked;
             }
 
-            // Tabs and Menus edits the side menu when it's running and new enough to have a part for it. Its versions
+            // Tabs and Menus edits the left menu when it's running and new enough to have a part for it. Its versions
             // before that, and any failure, leave the settings here.
             function findMenuEditor() {
                 return ApiClient.getJSON(ApiClient.getUrl('Plugins')).then(function (plugins) {
@@ -565,7 +565,7 @@
                 if (!/^[a-z]{2}$/i.test($('Country').value.trim())) { openTab('sources'); Dashboard.alert('The country is two letters, such as US.'); return false; }
                 Dashboard.showLoadingMsg();
                 var wanted = read();
-                // Tabs and Menus may have changed the side menu since this page was opened.
+                // Tabs and Menus may have changed the left menu since this page was opened.
                 (menuThere ? ApiClient.getPluginConfiguration(pluginId).then(function (now) {
                     ['ShowInMenu', 'MenuTitle', 'MenuCount'].forEach(function (k) { wanted[k] = now[k]; });
                 }) : Promise.resolve()).then(function () { return ApiClient.updatePluginConfiguration(pluginId, wanted); }).then(function (r) {

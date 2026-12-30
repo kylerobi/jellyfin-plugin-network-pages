@@ -2,7 +2,7 @@
 
 A Jellyfin plugin that gives each TV network and streaming platform its own page: Netflix, HBO Max, AMC and so on.
 
-- **Side menu:** the networks you have the most from, and a link to all of them.
+- **Left menu:** the networks you have the most from, and a link to all of them.
 - **A page for each network:** what's featured, new and popular there, then everything you have from it. A bar at the top switches to another network.
 - **Categories:** Comedy, Drama, Horror and more on each page, sorted by popularity, date or rating.
 - **Requests:** titles you don't have are marked with a plus. Pick one to read about it and request it (movies, or the seasons you choose) through Seerr, without leaving the page.
@@ -22,7 +22,7 @@ A Jellyfin plugin that gives each TV network and streaming platform its own page
 
 Without either, the pages show titles from your library only.
 
-**Tabs and Menus:** Network Pages is meant to run together with [Tabs and Menus](https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus), which gives the networks their own section in the side menu and keeps this plugin's settings under one item in the Dashboard's menu. If that plugin is missing, the settings page offers to install it; if you still have Custom Tabs, it offers to replace it and keeps your tabs and settings. Network Pages works without it too.
+**Tabs and Menus:** Network Pages is meant to run together with [Tabs and Menus](https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus), which gives the networks their own section in the left menu and keeps this plugin's settings under one item in the Dashboard's menu. If that plugin is missing, the settings page offers to install it; if you still have Custom Tabs, it offers to replace it and keeps your tabs and settings. Network Pages works without it too.
 
 ## Install
 
