@@ -43,3 +43,5 @@ Test builds are numbered `<latest release>.<100 + commit count>` (`0.1.0.<n>` be
 ## Tabs and Menus notice
 
 The settings page starts with a notice that asks for the Tabs and Menus plugin (`needsTabsAndMenus`). Every plugin of the catalog has the same block; its source is `docs/needs-tabs-and-menus.html` in jellyfin-plugin-tabs-and-menus. Change it there first, then copy it. A production release needs Tabs and Menus 2.1.0 or newer in the main catalog first, or its button finds nothing to install. Tabs and Menus lists this plugin's settings under its Dashboard item by the manifest's `owner`, so keep that.
+
+When Tabs and Menus runs and its settings page has a part with the id `networkPagesMenu`, the Side menu tab links there (`findMenuEditor`). The values (`ShowInMenu`, `MenuTitle`, `MenuCount`) stay in this plugin's settings either way, and saving here must not write over what was changed there.
