@@ -33,6 +33,8 @@
         clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z',
         close: 'M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z',
         play: 'M8 5v14l11-7z',
+        down: 'M7.4 8.6 12 13.2l4.6-4.6L18 10l-6 6-6-6z',
+        nest: 'M20 8H4V6h16zm-2-6H6v2h12zm4 10v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zm-6 4-6-3.3v6.5z',
         grid: 'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z'
     };
     var STATES = { pending: 'Waiting for approval', processing: 'Requested', partial: 'Partly available', available: 'Available', blocked: 'Can\'t be requested' };
@@ -670,6 +672,49 @@
         return [{ name: 'All Networks', href: allHref(), picture: null }].concat(info.networks.slice(0, info.menuCount).map(function (n) { return { name: n.name, href: networkHref(n), picture: function () { return smallPicture(n, 'np-mi'); } }; }));
     }
 
+    // The item that the networks are nested under. It opens and closes them, and the browser remembers which.
+    // Closed until someone opens it.
+    var FOLD = 'np.menu.folded', opened = false;
+
+    function isFolded() {
+        try { return localStorage.getItem(FOLD) !== '0'; } catch (e) { return !opened; }
+    }
+
+    function nest(menu, head) {
+        function draw() {
+            menu.classList.toggle('np-folded', isFolded());
+            head.setAttribute('aria-expanded', String(!isFolded()));
+        }
+        function toggle(e) {
+            // Jellyfin's phone menu closes on any click it hears of.
+            e.preventDefault();
+            e.stopPropagation();
+            opened = isFolded();
+            try { localStorage.setItem(FOLD, opened ? '0' : '1'); } catch (x) { /* only until the page is loaded again */ }
+            draw();
+        }
+        menu.classList.add('np-nest');
+        head.classList.add('np-nest-head');
+        // For Tabs and Menus: this isn't an entry of its own.
+        head.setAttribute('data-menu-heading', '');
+        head.setAttribute('role', 'button');
+        head.setAttribute('tabindex', '0');
+        var arrow = icon('down');
+        arrow.setAttribute('class', 'np-arrow');
+        head.appendChild(arrow);
+        head.addEventListener('click', toggle);
+        head.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') toggle(e); });
+        draw();
+    }
+
+    function mark(a) {
+        a.setAttribute('data-menu-section', 'Networks');
+        if (!info.menuNested) return;
+        a.setAttribute('data-menu-nested', info.menuTitle);
+        a.setAttribute('data-menu-icon', 'subscriptions');
+        a.setAttribute('data-menu-folded', '');
+    }
+
     // Jellyfin's newer layout, and KefinTweaks' menu, which copies it: an entry is made from one that is already there.
     function addToList(box, list) {
         var template = Array.prototype.filter.call(list.querySelectorAll(':scope > li'), function (li) { return li.querySelector('a') && !li.querySelector('h6'); }).pop();
@@ -683,8 +728,8 @@
         var head = title ? title.cloneNode(false) : h('div', { style: 'padding:8px 16px;opacity:.7;font-weight:500' });
         head.removeAttribute('id');
         head.textContent = info.menuTitle;
-        ul.appendChild(head);
-        entries.forEach(function (entry) {
+        if (!info.menuNested) ul.appendChild(head);
+        function row(entry) {
             var li = template.cloneNode(true);
             var a = li.querySelector('a');
             [li, a].forEach(function (e) {
@@ -692,11 +737,25 @@
                 e.classList.remove('Mui-selected', 'navMenuOption-selected');
             });
             a.setAttribute('href', entry.href);
-            a.setAttribute('data-menu-section', 'Networks');
             var text = a.querySelector('.MuiListItemText-primary') || a.querySelector('span:not(.material-icons)') || a.querySelector('p');
             if (text) text.textContent = entry.name;
             var place = a.querySelector('.MuiListItemIcon-root') || a.firstElementChild;
-            if (place) place.replaceChildren(entry.picture ? entry.picture() : gridIcon());
+            if (place) place.replaceChildren(entry.picture ? entry.picture() : menuIcon(entry.icon || 'grid'));
+            return li;
+        }
+        if (info.menuNested) {
+            var parent = row({ name: info.menuTitle, href: '#', picture: null, icon: 'nest' });
+            var link = parent.querySelector('a');
+            var button = h('div', { 'class': link.className });
+            button.append.apply(button, Array.prototype.slice.call(link.childNodes));
+            link.replaceWith(button);
+            ul.appendChild(parent);
+            nest(ul, button);
+        }
+        entries.forEach(function (entry) {
+            var li = row(entry), a = li.querySelector('a');
+            mark(a);
+            if (info.menuNested) li.classList.add('np-nested');
             a.addEventListener('click', function () {
                 // Jellyfin closes its menu on any click in it. Closing it again would open it, so this only helps a menu that stayed.
                 setTimeout(function () {
@@ -706,6 +765,12 @@
             });
             ul.appendChild(li);
         });
+        // Nested, it's one more entry below Home and Favorites.
+        var home = info.menuNested && box.querySelector('a[href="#/home"]');
+        if (home && home.closest('ul')) {
+            home.closest('ul').after(ul);
+            return;
+        }
         list.parentNode.insertBefore(ul, list.nextSibling);
         if (list.nextSibling === ul && box.querySelector('hr.MuiDivider-root')) {
             var line = box.querySelector('hr.MuiDivider-root').cloneNode(false);
@@ -714,8 +779,8 @@
         }
     }
 
-    function gridIcon() {
-        var i = icon('grid');
+    function menuIcon(name) {
+        var i = icon(name);
         i.setAttribute('class', 'MuiSvgIcon-root MuiSvgIcon-fontSizeMedium');
         i.setAttribute('width', '24');
         i.setAttribute('height', '24');
@@ -727,11 +792,22 @@
         var after = drawer.querySelector('.libraryMenuOptions');
         var entries = menuEntries();
         if (!after || !entries.length) return;
-        after.parentNode.insertBefore(h('div', { 'class': 'networkMenuOptions', 'data-np-menu': '' }, h('h3', { 'class': 'sidebarHeader', text: info.menuTitle }), entries.map(function (entry) {
-            return h('a', { 'class': 'navMenuOption lnkMediaFolder emby-button', href: entry.href, 'data-menu-section': 'Networks' },
-                entry.picture ? entry.picture() : h('span', { 'class': 'material-icons navMenuOptionIcon apps', 'aria-hidden': 'true' }),
-                h('span', { 'class': 'navMenuOptionText', text: entry.name }));
-        })), after.nextSibling);
+        var glyph = function (name) { return h('span', { 'class': 'material-icons navMenuOptionIcon ' + name, 'aria-hidden': 'true' }); };
+        var menu = h('div', { 'class': 'networkMenuOptions', 'data-np-menu': '' });
+        if (info.menuNested) {
+            var button = h('div', { 'class': 'navMenuOption lnkMediaFolder emby-button' }, glyph('subscriptions'), h('span', { 'class': 'navMenuOptionText', text: info.menuTitle }));
+            menu.appendChild(button);
+            nest(menu, button);
+        } else {
+            menu.appendChild(h('h3', { 'class': 'sidebarHeader', text: info.menuTitle }));
+        }
+        entries.forEach(function (entry) {
+            var a = h('a', { 'class': 'navMenuOption lnkMediaFolder emby-button' + (info.menuNested ? ' np-nested' : ''), href: entry.href }, entry.picture ? entry.picture() : glyph('apps'), h('span', { 'class': 'navMenuOptionText', text: entry.name }));
+            mark(a);
+            menu.appendChild(a);
+        });
+        var home = info.menuNested && drawer.querySelector('a.navMenuOption[href*="home"]');
+        (home || after).after(menu);
     }
 
     function menus() {

@@ -125,6 +125,15 @@ img.np-dark { filter: invert(1); }
 .np-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 1em; }
 
 /* Links in the side menu. The picture is styled by its own class, so a copy of the link keeps its look. */
+.np-nest-head { cursor: pointer; }
+.np-nest-head .np-arrow { flex: none; margin-inline-start: auto; width: 24px; height: 24px; fill: currentColor; transition: transform .2s; }
+.np-nest-head[aria-expanded=false] .np-arrow { transform: rotate(-90deg); }
+[data-np-menu].np-nest li.np-nested > a { padding-inline-start: 2.6em !important; }
+[data-np-menu].np-nest a.np-nested { padding-inline-start: 4.4em !important; }
+ul[data-np-menu].np-nest { padding-top: 0; margin-top: -8px; }
+/* Not display: none, so that plugins that rearrange this menu still count these entries. */
+[data-np-menu].np-folded .np-nested { height: 0; min-height: 0; padding-block: 0 !important; margin-block: 0 !important; overflow: hidden; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .np-nest-head .np-arrow { transition: none; } }
 img.np-mi { width: 28px; height: 18px; object-fit: cover; border-radius: 5px; display: block; }
 .navMenuOption img.np-mi { display: inline-block; vertical-align: middle; margin-inline-end: 1.4em; margin-inline-start: -.1em; }
 

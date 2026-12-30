@@ -24,10 +24,13 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>How many networks the left menu lists below "All Networks" (0 = only the link to all networks).</summary>
     public int MenuCount { get; set; } = 5;
 
-    /// <summary>Show the section in the side menu.</summary>
+    /// <summary>Put the networks under one item that opens and closes, instead of below a heading.</summary>
+    public bool MenuNested { get; set; } = true;
+
+    /// <summary>Show the section in the left menu.</summary>
     public bool ShowInMenu { get; set; } = true;
 
-    /// <summary>Heading above the links in the side menu.</summary>
+    /// <summary>Name of the item, or heading above the links, in the left menu.</summary>
     public string MenuTitle { get; set; } = "Networks";
 
     // ---- How the pages look ----

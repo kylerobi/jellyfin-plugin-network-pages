@@ -76,6 +76,7 @@ public class NetworkPagesController : ControllerBase
             enabled = true,
             showInMenu = config.ShowInMenu,
             menuTitle = string.IsNullOrWhiteSpace(config.MenuTitle) ? "Networks" : config.MenuTitle.Trim(),
+            menuNested = config.MenuNested,
             menuCount = Math.Clamp(config.MenuCount, 0, 50),
             look = config.Look == "theme" ? "theme" : "network",
             cards = config.Cards == "wide" ? "wide" : "poster",

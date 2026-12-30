@@ -2,7 +2,7 @@
 
 A Jellyfin plugin that gives each TV network and streaming platform its own page: Netflix, HBO Max, AMC and so on.
 
-- **Left menu:** a link to all networks and the five most popular ones below it. You choose how many and in which order.
+- **Left menu:** one item that opens to show all networks and the five most popular ones (or a list below a heading). You choose how many and in which order.
 - **A page for each network:** what's featured, new and popular there, then everything you have from it. A bar at the top switches to another network.
 - **Categories:** Comedy, Drama, Horror and more on each page, sorted by popularity, date or rating.
 - **Requests:** titles you don't have are marked with a plus. Pick one to read about it and request it (movies, or the seasons you choose) through Seerr, without leaving the page.
