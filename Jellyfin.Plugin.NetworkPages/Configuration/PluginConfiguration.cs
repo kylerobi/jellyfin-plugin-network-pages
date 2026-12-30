@@ -12,7 +12,7 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>What the administrator changed, one entry per network.</summary>
     public List<NetworkSetting> Networks { get; set; } = new();
 
-    /// <summary>Use the order of <see cref="Networks"/>, with networks that aren't in it after that. Off: most shows first.</summary>
+    /// <summary>Use the order of <see cref="Networks"/>, with networks that aren't in it after that. Off: the most popular platforms, then most shows first.</summary>
     public bool OwnOrder { get; set; }
 
     /// <summary>A network that isn't a well-known one gets a page by itself once the library has this many shows from it.</summary>
@@ -21,8 +21,8 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Also list the well-known networks the library has nothing from, when titles from outside can fill their pages.</summary>
     public bool ShowKnown { get; set; } = true;
 
-    /// <summary>How many networks the side menu lists (0 = only the link to all networks).</summary>
-    public int MenuCount { get; set; } = 8;
+    /// <summary>How many networks the left menu lists below "All Networks" (0 = only the link to all networks).</summary>
+    public int MenuCount { get; set; } = 5;
 
     /// <summary>Show the section in the side menu.</summary>
     public bool ShowInMenu { get; set; } = true;

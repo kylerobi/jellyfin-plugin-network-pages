@@ -10,7 +10,7 @@ namespace Jellyfin.Plugin.NetworkPages.Services;
 /// <param name="Country">Where it broadcasts, for channels outside the United States. Null for the rest.</param>
 public record KnownNetwork(string Key, string Name, string Colour, string[] Names, string? Service = null, int? TmdbNetwork = null, string? Country = null)
 {
-    /// <summary>Best known first: that is also their order when the library has equally much from them.</summary>
+    /// <summary>Best known first: that is also their order when the library has equally much from them (after <see cref="Popular"/>).</summary>
     public static readonly KnownNetwork[] All =
     {
         new("netflix", "Netflix", "#e50914", new[] { "Netflix" }, "netflix", 213),
@@ -93,6 +93,13 @@ public record KnownNetwork(string Key, string Name, string Colour, string[] Name
 
     public static KnownNetwork? ByKey(string key)
         => All.FirstOrDefault(k => k.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The biggest streaming platforms, most subscribers in the United States first (Parks Associates, November 2026). They come before all other networks.</summary>
+    private static readonly string[] Popular = { "netflix", "prime-video", "hulu", "disney-plus", "peacock", "hbo", "paramount-plus", "apple-tv" };
+
+    /// <summary>Its place among the most popular platforms, or a number after all of them. Hulu and Peacock only exist in the United States.</summary>
+    public static int Popularity(string key, string country)
+        => Array.IndexOf(Popular, key.ToLowerInvariant()) is >= 0 and var i && (country == "US" || key is not ("hulu" or "peacock")) ? i : Popular.Length;
 
     /// <summary>Its place in the list above; last when it isn't there.</summary>
     public static int Position(string key)

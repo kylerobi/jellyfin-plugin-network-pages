@@ -257,6 +257,7 @@ public class NetworkPagesController : ControllerBase
         return Ok(new
         {
             networks = all.Select(n => new { key = n.Key, name = n.Name, colour = n.Colour, logo = n.Logo, art = OwnLogo(n) ? null : _logos.Find(n), show = n.Show, shows = n.Shows, movies = n.Movies, visible = n.Visible, names = n.Names, streaming = n.Service is not null }),
+            usualOrder = NetworkList.UsualOrder(all, PageSource.Country(Config)).Select(n => n.Key),
             seerrSources = _source.Available(),
             streamingUsed = _streaming.UsedThisMonth,
             streamingNetworks = streaming,

@@ -227,7 +227,8 @@
                 <div class="fieldDescription">The order here is also the order in the left menu and at the top of the pages. The pencil changes a network's name, colour and logo.</div>
                 <div class="npc-tools">
                     <input type="search" id="npcFind" placeholder="Find a network" aria-label="Find a network" autocomplete="off" />
-                    <button is="emby-button" type="button" id="npcSort" class="raised emby-button npc-round"><span>Sort by number of shows</span></button>
+                    <button is="emby-button" type="button" id="npcPopular" class="raised emby-button npc-round"><span>Most popular first</span></button>
+                    <button is="emby-button" type="button" id="npcSort" class="raised emby-button npc-round"><span>Most shows first</span></button>
                 </div>
                 <div class="npc-list" id="npcNets"></div>
                 <div class="fieldDescription" id="npcNone" hidden>No network has that name.</div>
@@ -252,7 +253,7 @@
                 </div>
                 <div class="inputContainer">
                     <input is="emby-input" type="number" id="MenuCount" label="How many networks to list" min="0" max="50" />
-                    <div class="fieldDescription">The first ones from the Networks tab, followed by a link to all networks.</div>
+                    <div class="fieldDescription">The first ones from the Networks tab, below All Networks.</div>
                 </div>
                 </div>
                 </div>
@@ -319,7 +320,7 @@
             var page = document.querySelector('#NetworkPagesConfig');
             var CHECKS = ['Enabled', 'ShowKnown', 'ShowMissing', 'AllowRequests', 'ShowInMenu'];
             var TEXTS = ['StreamingApiKey', 'SeerrUrl', 'SeerrApiKey', 'Country', 'Look', 'Cards', 'MenuTitle', 'SeerrSourcePluginId'];
-            var NUMBERS = { StreamingMonthlyLimit: 1000, MenuCount: 8, MinShows: 3 };
+            var NUMBERS = { StreamingMonthlyLimit: 1000, MenuCount: 5, MinShows: 3 };
             var ROWS = { featured: 'Featured', 'new': 'New', popular: 'Popular', library: 'In your library' };
             var config = null, state = null, nets = [], rows = [], ownOrder = false, others = false, menuThere = false;
 
@@ -551,8 +552,15 @@
             $('npcFind').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
             $('npcOthers').addEventListener('click', function () { others = !others; drawNets(); });
             $('npcSort').addEventListener('click', function () {
+                ownOrder = true;
+                nets.sort(function (a, b) { return b.shows - a.shows || state.usualOrder.indexOf(a.key) - state.usualOrder.indexOf(b.key); });
+                setDirty(true);
+                drawNets();
+            });
+            // The usual order, which also follows changes in the library.
+            $('npcPopular').addEventListener('click', function () {
                 ownOrder = false;
-                nets.sort(function (a, b) { return b.shows - a.shows || a.name.localeCompare(b.name); });
+                nets.sort(function (a, b) { return state.usualOrder.indexOf(a.key) - state.usualOrder.indexOf(b.key); });
                 setDirty(true);
                 drawNets();
             });

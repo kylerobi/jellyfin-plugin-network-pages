@@ -139,13 +139,18 @@ public partial class NetworkList
                 visible));
         }
 
-        return networks
-            .OrderBy(n => !config.OwnOrder ? 0 : position.GetValueOrDefault(n.Key, int.MaxValue))
+        var usual = UsualOrder(networks, country);
+        return config.OwnOrder ? usual.OrderBy(n => position.GetValueOrDefault(n.Key, int.MaxValue)).ToList() : usual;
+    }
+
+    /// <summary>The most popular platforms, then the networks with the most shows in the library.</summary>
+    public static List<Network> UsualOrder(IEnumerable<Network> networks, string country)
+        => networks
+            .OrderBy(n => KnownNetwork.Popularity(n.Key, country))
             .ThenByDescending(n => n.Shows)
             .ThenBy(n => KnownNetwork.Position(n.Key))
             .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
-    }
 
     /// <summary>TMDB ids of a few shows from the network, to find out which network it is on TMDB.</summary>
     public IEnumerable<int> SampleShows(Network network)

@@ -270,7 +270,7 @@
 
     function switcher(current) {
         var nav = h('nav', { 'class': 'np-switch', 'aria-label': 'Choose a network' },
-            h('a', { 'class': 'np-pick np-all', href: allHref(), 'aria-current': current ? null : 'page' }, icon('grid'), 'All networks'));
+            h('a', { 'class': 'np-pick np-all', href: allHref(), 'aria-current': current ? null : 'page' }, icon('grid'), 'All Networks'));
         info.networks.forEach(function (n) {
             nav.appendChild(h('a', { 'class': 'np-pick', href: networkHref(n), 'aria-current': current === n ? 'page' : null }, drawFace(h('span', { 'class': 'np-mini' }), n, function () { return smallPicture(n, ''); }), n.name));
         });
@@ -667,9 +667,7 @@
 
     function menuEntries() {
         if (!info || !info.enabled || !info.showInMenu || !info.networks.length) return [];
-        var list = info.networks.slice(0, info.menuCount).map(function (n) { return { name: n.name, href: networkHref(n), picture: function () { return smallPicture(n, 'np-mi'); } }; });
-        list.push({ name: 'All networks', href: allHref(), picture: null });
-        return list;
+        return [{ name: 'All Networks', href: allHref(), picture: null }].concat(info.networks.slice(0, info.menuCount).map(function (n) { return { name: n.name, href: networkHref(n), picture: function () { return smallPicture(n, 'np-mi'); } }; }));
     }
 
     // Jellyfin's newer layout, and KefinTweaks' menu, which copies it: an entry is made from one that is already there.
