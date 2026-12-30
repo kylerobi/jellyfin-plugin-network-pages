@@ -3,11 +3,12 @@
 A Jellyfin plugin that gives each TV network and streaming platform its own page: Netflix, HBO Max, AMC and so on.
 
 - **Left menu:** one item that opens to show all networks and the five most popular ones (or a list below a heading). You choose how many and in which order.
+- **Header:** a tab next to Home and Favorites that shows all networks, through [Tabs and Menus](https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus) or [Custom Tabs](https://github.com/IAmParadox27/jellyfin-plugin-custom-tabs). Off until you turn it on.
 - **A page for each network:** what's featured, new and popular there, then everything you have from it. A bar at the top switches to another network.
 - **Every section opens:** Featured, New, Popular and your library each have a page of their own with more titles. Filter them by shows or movies, category, period and whether you have them, and sort them.
 - **Categories:** Comedy, Drama, Horror and more on each page, sorted by popularity, date or rating.
 - **Requests:** titles you don't have are marked with a plus. Pick one to read about it and request it (movies, or the seasons you choose) through Seerr, without leaving the page.
-- **Home screen:** with [KefinTweaks](https://github.com/ranaldsgift/KefinTweaks) or [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced), a row that opens these pages takes the place of their own row of networks. You can turn it off for each.
+- **Home screen:** with [KefinTweaks](https://github.com/ranaldsgift/KefinTweaks) or [Jellyfin Enhanced](https://github.com/n00bcodr/Jellyfin-Enhanced), a row that opens these pages takes the place of their own row of networks. You can turn it off for each. With [Home Screen Sections](https://github.com/IAmParadox27/jellyfin-plugin-home-sections), **Networks** is one of the sections you can add.
 - **Your look:** the network's colour or your theme's, posters or wide pictures, your own names, colours and logos, and the order of the networks and the rows.
 
 ![A network's page](docs/screenshots/1-network-page.png)
@@ -20,6 +21,10 @@ A Jellyfin plugin that gives each TV network and streaming platform its own page
 In the left menu:
 
 <img src="docs/screenshots/7-left-menu.png" alt="The networks in the left menu" width="420">
+
+As a tab in the header:
+
+![All networks in a tab of the header](docs/screenshots/10-header-tab.jpg)
 
 On the home screen, in place of KefinTweaks' network row:
 
@@ -48,10 +53,18 @@ Without either, the pages show titles from your library only.
 
 | Tab | What you set there |
 | --- | --- |
-| Pages | Which rows a page has and their order, the colours, posters or wide pictures, whether titles outside the library are shown, and whether people can request them. With KefinTweaks or Jellyfin Enhanced, also whether their network rows on the home screen are replaced |
+| Pages | Which rows a page has and their order, the colours, posters or wide pictures, whether titles outside the library are shown, and whether people can request them. With KefinTweaks or Jellyfin Enhanced, also whether their network rows on the home screen are replaced. With Home Screen Sections, a button to its settings |
 | Networks | Which networks have a page, their order, and each one's name, colour and logo |
-| Left menu | Whether the networks are in the menu, the heading, how many, and whether they open from one entry. With Tabs and Menus installed, a button opens the place where you move them |
+| Menu and header | Whether the networks are in the menu, the heading, how many, and whether they open from one entry. With Tabs and Menus installed, a button opens the place where you move them. Also the tab in the header |
 | Connections | Seerr, the Streaming Availability key and its monthly limit, and the country, each with a test button where it helps |
+
+### A tab in the header
+
+Tick **Show networks as a tab in the header** on the **Menu and header** tab and save. The tab is then one of the tabs in Tabs and Menus or Custom Tabs, where you change its name, icon and place. Deleting it there is the same as clearing the box here.
+
+### A section in Home Screen Sections
+
+Open Home Screen Sections in the Dashboard, turn on **Networks** under **Section Settings**, and save. It has the heading of the left menu, and picks up a new heading after Jellyfin restarts.
 
 ## Where the titles come from
 
@@ -88,7 +101,7 @@ Answers are kept on the server and refreshed about once a day. The month of new 
 
 - **Required:** Jellyfin 12 or newer. No other plugin.
 - **Works best with:** Tabs and Menus 2.2.0 or newer. With an older version, a heading you change here doesn't reach a left menu that was edited there.
-- **Tested with:** Jellyfin 12.4 in Docker, in the new and the classic layout and on a phone screen, alone and together with Tabs and Menus, Jellyfin Enhanced and KefinTweaks, with a library of 1,600 shows and 3,000 movies. Seerr and Streaming Availability were stand-ins in these tests.
+- **Tested with:** Jellyfin 12.4 in Docker, in the new and the classic layout and on a phone screen, alone and together with Tabs and Menus, Jellyfin Enhanced and KefinTweaks, with a library of 1,600 shows and 3,000 movies. The header tab with Tabs and Menus 2.2.0 and with Custom Tabs, and the home screen section with Home Screen Sections 3.0, both built from their source for Jellyfin 12. Seerr and Streaming Availability were stand-ins in these tests.
 - **Not tested:** right-to-left languages, and TV apps that show Jellyfin's web client.
 
 ## Troubleshooting
@@ -101,6 +114,6 @@ Answers are kept on the server and refreshed about once a day. The month of new 
 
 ## Updating and uninstalling
 
-Jellyfin updates the plugin like any other. After uninstalling it, the links and pages are gone once the browser is reloaded; your library isn't touched. Settings, logos you uploaded and stored lists stay in the `NetworkPages` folder and `Jellyfin.Plugin.NetworkPages.xml` in Jellyfin's plugin configuration folder until you delete them.
+Jellyfin updates the plugin like any other. After uninstalling it, the links, the header tab and the pages are gone once the browser is reloaded; your library isn't touched. Settings, logos you uploaded and stored lists stay in the `NetworkPages` folder and `Jellyfin.Plugin.NetworkPages.xml` in Jellyfin's plugin configuration folder until you delete them.
 
 Streaming data by the [Streaming Availability API by Movie of the Night](https://www.movieofthenight.com/about/api). Title data from [TMDB](https://www.themoviedb.org), streaming services from [JustWatch](https://www.justwatch.com). This plugin isn't endorsed or certified by TMDB, or connected with any of the networks.

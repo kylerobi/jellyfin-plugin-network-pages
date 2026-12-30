@@ -159,7 +159,7 @@
             <div class="npc-tabs" id="npcTabs">
                 <button type="button" class="npc-on" data-tab="pages">Pages</button>
                 <button type="button" data-tab="networks">Networks</button>
-                <button type="button" data-tab="menu">Left menu</button>
+                <button type="button" data-tab="menu">Menu and header</button>
                 <button type="button" data-tab="sources">Connections</button>
             </div>
             <form id="npcForm">
@@ -190,7 +190,11 @@
                 </section>
                 <section class="npc-card" id="npcHome" hidden>
                 <h2>Home screen</h2>
-                <div class="fieldDescription">Other add-ons have a row of networks too. A row that opens your network pages can take its place.</div>
+                <div id="npcSections">
+                <div class="fieldDescription">Home Screen Sections can show a row that opens your network pages. Turn on <strong>Networks</strong> in its Section Settings, and set its place there.</div>
+                <div class="npc-buttons"><a is="emby-linkbutton" class="raised emby-button npc-round" href="#/configurationpage?name=Home%20Screen%20Sections"><span>Open Home Screen Sections</span></a></div>
+                </div>
+                <div class="fieldDescription" id="npcOwnRows">Other add-ons have a row of networks too. A row that opens your network pages can take its place.</div>
                 <div id="npcKefin">
                 <label class="checkboxContainer">
                     <input is="emby-checkbox" type="checkbox" id="ReplaceKefinTweaksRows" />
@@ -278,6 +282,17 @@
                 </div>
                 </div>
                 </section>
+                <section class="npc-card">
+                <h2>Header</h2>
+                <div id="npcHeader">
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="npcHeaderTab" />
+                    <span>Show networks as a tab in the header</span>
+                </label>
+                <div class="fieldDescription">A tab next to Home and Favorites that shows all networks. Its name, icon and place are set in <a is="emby-linkbutton" class="button-link" id="npcHeaderPlace"></a>.</div>
+                </div>
+                <div class="fieldDescription" id="npcHeaderNeeds">A tab in the header that shows all networks needs the Tabs and Menus plugin.</div>
+                </section>
             </div>
             <div class="npc-tab" data-tab="sources">
                 <p class="fieldDescription npc-lead">New and popular titles come from here. Set up one of these, or both. Without either, the pages only show titles from your library.</p>
@@ -342,7 +357,7 @@
             var TEXTS = ['StreamingApiKey', 'SeerrUrl', 'SeerrApiKey', 'Country', 'Look', 'Cards', 'MenuTitle', 'SeerrSourcePluginId'];
             var NUMBERS = { StreamingMonthlyLimit: 1000, MenuCount: 5, MinShows: 3 };
             var ROWS = { featured: 'Featured', 'new': 'New', popular: 'Popular', library: 'In your library' };
-            var config = null, state = null, nets = [], rows = [], ownOrder = false, others = false;
+            var config = null, state = null, nets = [], rows = [], ownOrder = false, others = false, header = 'missing';
 
             function $(id) { return page.querySelector('#' + id); }
 
@@ -477,7 +492,8 @@
                 // Only the add-ons that are here. Both put themselves in every page of Jellyfin, this one included.
                 $('npcKefin').hidden = !window.KefinTweaksConfig;
                 $('npcEnhanced').hidden = !window.JellyfinEnhanced;
-                $('npcHome').hidden = $('npcKefin').hidden && $('npcEnhanced').hidden;
+                $('npcOwnRows').hidden = $('npcKefin').hidden && $('npcEnhanced').hidden;
+                $('npcHome').hidden = $('npcOwnRows').hidden && $('npcSections').hidden;
                 $('npcMenuMore').hidden = !$('ShowInMenu').checked;
                 $('npcRequests').hidden = !$('ShowMissing').checked;
             }
@@ -490,6 +506,22 @@
                         return p.Id.replace(/-/g, '').toLowerCase() === 'fbacd0b6fd464a05b0a42045d6a135b0' && p.Status === 'Active' && (v[0] > 2 || v[0] === '2' && v[1] >= 1);
                     });
                 }).catch(function () { return false; }).then(function (there) { $('npcPlace').hidden = !there; });
+            }
+
+            // The tab is kept in the settings of the plugin that shows it, not in ours.
+            function showHeader(tab) {
+                header = tab.state;
+                $('npcHeaderTab').checked = header === 'on';
+                $('npcHeader').hidden = header === 'missing';
+                $('npcHeaderNeeds').hidden = header !== 'missing';
+                $('npcHeaderPlace').textContent = tab.plugin;
+                $('npcHeaderPlace').href = '#/configurationpage?name=' + encodeURIComponent(tab.plugin);
+            }
+
+            // Only when the box was changed here, so that saving never brings back a tab that was deleted over there.
+            function saveHeader() {
+                var on = $('npcHeaderTab').checked;
+                return header === 'missing' || on === (header === 'on') ? Promise.resolve() : send('Admin/HeaderTab?on=' + on).then(showHeader);
             }
 
             function setDirty(on) { $('npcDirty').hidden = !on; }
@@ -516,7 +548,9 @@
 
             function load() {
                 Dashboard.showLoadingMsg();
-                return Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getJSON(ApiClient.getUrl('NetworkPages/Admin/State')), findTabsAndMenus()]).then(function (both) {
+                return Promise.all([ApiClient.getPluginConfiguration(pluginId), ApiClient.getJSON(ApiClient.getUrl('NetworkPages/Admin/State')), ApiClient.getJSON(ApiClient.getUrl('NetworkPages/Admin/HeaderTab')), findTabsAndMenus()]).then(function (both) {
+                    showHeader(both[2]);
+                    $('npcSections').hidden = !both[2].homeSections;
                     config = both[0];
                     state = both[1];
                     var source = $('SeerrSourcePluginId');
@@ -593,8 +627,7 @@
                 if (!/^[a-z]{2}$/i.test($('Country').value.trim())) { openTab('sources'); Dashboard.alert('The country is two letters, such as US.'); return false; }
                 Dashboard.showLoadingMsg();
                 ApiClient.updatePluginConfiguration(pluginId, read()).then(function (r) {
-                    Dashboard.processPluginConfigurationUpdateResult(r);
-                    return load();
+                    return saveHeader().then(function () { Dashboard.processPluginConfigurationUpdateResult(r); }, function () { Dashboard.alert('The settings are saved, but the tab in the header couldn\'t be changed.'); }).then(load);
                 }, function () { Dashboard.hideLoadingMsg(); Dashboard.alert('The settings couldn\'t be saved.'); });
                 return false;
             });

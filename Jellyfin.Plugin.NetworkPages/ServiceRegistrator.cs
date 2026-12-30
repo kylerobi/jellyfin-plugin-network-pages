@@ -23,5 +23,6 @@ public class ServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<LibraryMatcher>();
         serviceCollection.AddSingleton<WebHooks>();
         serviceCollection.AddTransient<IStartupFilter, WebHooksStartupFilter>();
+        serviceCollection.AddHostedService<NetworkSectionStartup>();
     }
 }

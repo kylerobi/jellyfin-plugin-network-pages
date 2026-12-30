@@ -619,8 +619,9 @@
         });
     }
 
-    function drawAll() {
-        clearInterval(slideTimer);
+    // "place" is the page, or our tab on the home screen.
+    function drawAll(place) {
+        if (place === root) clearInterval(slideTimer);
         var tiles = info.networks.map(function (n) {
             var face = drawFace(h('span', { 'class': 'np-face' }), n);
             var count = [n.shows && n.shows + (n.shows === 1 ? ' show' : ' shows'), n.movies && n.movies + (n.movies === 1 ? ' movie' : ' movies')].filter(Boolean).join(', ');
@@ -635,7 +636,7 @@
             tiles.forEach(function (t) { var yes = t.words.indexOf(text) >= 0; t.style.display = yes ? '' : 'none'; if (yes) left++; });
             none.style.display = left ? 'none' : '';
         } } });
-        root.replaceChildren(h('div', { 'class': 'np-head' }, h('h1', { 'class': 'np-title', style: 'padding:0;flex:1 1 auto', text: info.menuTitle }), tiles.length > 8 ? find : null), h('div', { 'class': 'np-tiles' }, tiles), none);
+        place.replaceChildren(h('div', { 'class': 'np-head' }, h('h1', { 'class': 'np-title', style: 'padding:0;flex:1 1 auto', text: info.menuTitle }), tiles.length > 8 ? find : null), h('div', { 'class': 'np-tiles' }, tiles), none);
     }
 
     // ---- A title that isn't in the library ----
@@ -784,7 +785,7 @@
         var height = Math.max(header ? header.offsetHeight : 0, bar ? bar.offsetHeight : 0);
         root.style.setProperty('--np-top', (height || 64) + 8 + 'px');
         document.documentElement.classList.add('np-open');
-        if (network) drawNetwork(network, category, section); else drawAll();
+        if (network) drawNetwork(network, category, section); else drawAll(root);
         window.scrollTo(0, 0);
     }
 
@@ -1018,9 +1019,30 @@
         }
         Array.prototype.forEach.call(document.querySelectorAll('.np-home'), function (e) { add(e.parentNode); });
         if (kefin) Array.prototype.forEach.call(document.querySelectorAll(KEFIN_ROWS), function (e) { add(e.parentNode, e); });
+        // Our section in Home Screen Sections (NetworkSection.cs).
+        if (on) Array.prototype.forEach.call(document.querySelectorAll('.NetworkPagesRow'), function (e) { add(e.parentNode, e); });
         if (enhanced) Array.prototype.forEach.call(document.querySelectorAll('.je-reco-rows > .je-recommendations-section'), function (e) { if (isEnhancedNetworks(e)) add(e.parentNode, e); });
-        if (places.size && !rowLook && on) rowLook = JSON.stringify([info.menuTitle, info.networks.slice(0, ROW_LENGTH)]);
+        if (places.size && on) look();
         places.forEach(function (originals, place) { putRow(place, originals); });
+        headerTab();
+    }
+
+    // What our parts of the home screen are drawn from, to see when they are out of date.
+    function look() {
+        if (!rowLook) rowLook = JSON.stringify([info.enabled, info.menuTitle, info.networks]);
+        return rowLook;
+    }
+
+    // The tab in the header: Tabs and Menus (or Custom Tabs) puts this empty element on the home screen, and all networks are drawn
+    // in it. Changes nothing when it's already right.
+    function headerTab() {
+        Array.prototype.forEach.call(document.querySelectorAll('.networkPagesTab'), function (tab) {
+            if (!info) { if (tab.look) { tab.look = ''; tab.replaceChildren(); } return; }
+            var find = tab.querySelector('.np-find');
+            if (tab.look === look() || tab.look && find && (find.value || find === document.activeElement)) return;
+            tab.look = rowLook;
+            if (info.enabled) drawAll(tab); else tab.replaceChildren(h('p', { 'class': 'np-note', text: 'The network pages are turned off.' }));
+        });
     }
 
     // A card for a network in one of KefinTweaks' mixed rows opens the network's page instead of Jellyfin's.
@@ -1054,7 +1076,7 @@
             info.networks.forEach(function (n) { var now = answer.networks.filter(function (o) { return o.key === n.key; })[0]; if (now) { n.art = now.art; n.icon = now.icon; } });
             rowLook = '';
             homeRows();
-            if (shown === '*' && !root.querySelector('.np-find:focus')) drawAll();
+            if (shown === '*' && !root.querySelector('.np-find:focus')) drawAll(root);
             if (answer.moreLogos && logoTries++ < 4) setTimeout(moreLogos, 4000);
         }).catch(function () { /* the names stay */ });
     }
