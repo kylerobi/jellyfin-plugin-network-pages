@@ -29,6 +29,7 @@ html.np-open .skinHeader .pageTitle { visibility: hidden; }
 .np-mini { position: relative; flex: none; height: 2em; width: 3.4em; border-radius: 1em; overflow: hidden; background: var(--np-c); display: grid; place-items: center; }
 #np .np-pick[aria-current] .np-mini { box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
 .np-mini img { width: 100%; height: 100%; border-radius: 0; }
+#np .np-mini img.np-app { width: 1.55em; height: 1.55em; border-radius: 22%; }
 .np-mini img.np-art, .np-mini img.np-own { object-fit: contain; padding: .35em .5em; }
 .np-cats { padding-top: .1em; }
 #np .np-cats .np-tab { flex: none; display: flex; align-items: center; white-space: nowrap; }
@@ -111,6 +112,7 @@ img.np-dark { filter: invert(1); }
 .np-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 12%; }
 .np-face img.np-art { padding: 14% 17%; filter: drop-shadow(0 1px 5px rgba(0,0,0,.3)); }
 .np-face img.np-art.np-dark { filter: invert(1); }
+.np-face img.np-app { inset: 0; margin: auto; width: auto; height: 62%; aspect-ratio: 1; padding: 0; border-radius: 20%; box-shadow: 0 .2em .8em rgba(0,0,0,.35); }
 .np-face img.np-fill { object-fit: cover; padding: 0; }
 
 /* The row on the home screen, in place of KefinTweaks' and Jellyfin Enhanced's */

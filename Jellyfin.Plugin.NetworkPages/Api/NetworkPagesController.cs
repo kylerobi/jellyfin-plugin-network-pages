@@ -89,7 +89,7 @@ public class NetworkPagesController : ControllerBase
             look = config.Look == "theme" ? "theme" : "network",
             cards = config.Cards == "wide" ? "wide" : "poster",
             moreLogos = _logos.Update(networks, config),
-            networks = networks.Select(n => new { key = n.Key, name = n.Name, colour = n.Colour, logo = OwnLogo(n) ? n.Logo : null, art = OwnLogo(n) ? null : _logos.Find(n), thumb = OwnLogo(n) ? null : n.Logo, shows = n.Shows, movies = n.Movies, studioIds = n.StudioIds.Select(i => i.ToString("N")) })
+            networks = networks.Select(n => new { key = n.Key, name = n.Name, colour = n.Colour, logo = OwnLogo(n) ? n.Logo : null, art = OwnLogo(n) ? null : _logos.Find(n), icon = OwnLogo(n) ? null : _logos.Icon(n), thumb = OwnLogo(n) ? null : n.Logo, shows = n.Shows, movies = n.Movies, studioIds = n.StudioIds.Select(i => i.ToString("N")) })
         });
     }
 
@@ -372,7 +372,7 @@ public class NetworkPagesController : ControllerBase
         var streaming = all.Count(n => n.Visible && n.Service is not null);
         return Ok(new
         {
-            networks = all.Select(n => new { key = n.Key, name = n.Name, colour = n.Colour, logo = n.Logo, art = OwnLogo(n) ? null : _logos.Find(n), show = n.Show, shows = n.Shows, movies = n.Movies, visible = n.Visible, names = n.Names, streaming = n.Service is not null }),
+            networks = all.Select(n => new { key = n.Key, name = n.Name, colour = n.Colour, logo = n.Logo, art = OwnLogo(n) ? null : _logos.Find(n), icon = OwnLogo(n) ? null : _logos.Icon(n), show = n.Show, shows = n.Shows, movies = n.Movies, visible = n.Visible, names = n.Names, streaming = n.Service is not null }),
             usualOrder = NetworkList.UsualOrder(all, PageSource.Country(Config)).Select(n => n.Key),
             seerrSources = _source.Available(),
             streamingUsed = _streaming.UsedThisMonth,

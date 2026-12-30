@@ -122,9 +122,9 @@
         return 'data:image/svg+xml,' + encodeURIComponent(svg);
     }
 
-    // The network's pictures, best first: the administrator's, the white logo from TMDB, the library's.
+    // The network's pictures, best first: the administrator's, the white logo from TMDB, the library's, the app's icon.
     function pictures(network) {
-        return [network.logo && { src: logoUrl(network.logo), kind: 'np-own' }, network.art && { src: network.art, kind: 'np-art' }, network.thumb && { src: logoUrl(network.thumb), kind: 'np-fill' }].filter(Boolean);
+        return [network.logo && { src: logoUrl(network.logo), kind: 'np-own' }, network.art && { src: network.art, kind: 'np-art' }, network.thumb && { src: logoUrl(network.thumb), kind: 'np-fill' }, network.icon && { src: network.icon, kind: 'np-app' }].filter(Boolean);
     }
 
     // Shows the first picture that loads, and otherwise the name (or what "none" draws).
@@ -1051,7 +1051,7 @@
         if (!user) return;
         call('NetworkPages/Networks').then(function (answer) {
             if (user !== userId || !answer.enabled || !info || !info.enabled) return;
-            info.networks.forEach(function (n) { var now = answer.networks.filter(function (o) { return o.key === n.key; })[0]; if (now) n.art = now.art; });
+            info.networks.forEach(function (n) { var now = answer.networks.filter(function (o) { return o.key === n.key; })[0]; if (now) { n.art = now.art; n.icon = now.icon; } });
             rowLook = '';
             homeRows();
             if (shown === '*' && !root.querySelector('.np-find:focus')) drawAll();

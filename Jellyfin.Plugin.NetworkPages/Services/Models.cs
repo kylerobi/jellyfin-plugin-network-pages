@@ -59,11 +59,16 @@ public record SectionFilter(string? Type, Category? Category, int Days, string S
 /// <summary>A problem with a readable reason that is safe to show to the person using the page.</summary>
 public class ReadableException : Exception
 {
-    public ReadableException(string message, int status = 502)
+    public ReadableException(string message, int status = 502, int answer = 0)
         : base(message)
     {
         Status = status;
+        Answer = answer;
     }
 
+    /// <summary>What to answer the browser.</summary>
     public int Status { get; }
+
+    /// <summary>What the other service answered, or 0 when it didn't.</summary>
+    public int Answer { get; }
 }

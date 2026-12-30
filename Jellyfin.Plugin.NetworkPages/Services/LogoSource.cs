@@ -13,6 +13,9 @@ public class LogoSource
 {
     private static readonly TimeSpan Fresh = TimeSpan.FromDays(30);
     private static readonly TimeSpan FreshWithout = TimeSpan.FromDays(2);
+    /// <summary>Goes up when more places are searched, so that networks without a logo are looked up again.</summary>
+    private const int Round = 1;
+
     private static readonly TimeSpan Retry = TimeSpan.FromMinutes(10);
 
     private readonly SeerrClient _seerr;
@@ -30,12 +33,15 @@ public class LogoSource
         _logos = new(Load);
     }
 
-    private sealed record Logo(string? Url, DateTimeOffset At);
+    private sealed record Logo(string? Url, DateTimeOffset At, bool Icon = false, int Round = 0);
 
     private static string StoreFile => Path.Combine(PageSource.Folder, "logos.json");
 
     /// <summary>A white version of the logo, or null.</summary>
-    public string? Find(Network network) => _logos.Value.GetValueOrDefault(network.Key)?.Url;
+    public string? Find(Network network) => _logos.Value.GetValueOrDefault(network.Key) is { Icon: false } logo ? logo.Url : null;
+
+    /// <summary>The app icon in its own colours, for a network without a logo on TMDB, or null.</summary>
+    public string? Icon(Network network) => _logos.Value.GetValueOrDefault(network.Key) is { Icon: true } logo ? logo.Url : null;
 
     /// <summary>Starts looking up what is missing or old. True while someone would see more logos by asking again shortly.</summary>
     public bool Update(IReadOnlyList<Network> networks, PluginConfiguration config)
@@ -46,7 +52,7 @@ public class LogoSource
         }
 
         var now = DateTimeOffset.UtcNow;
-        var wanted = networks.Where(n => !(_logos.Value.TryGetValue(n.Key, out var known) && now - known.At < (known.Url is null ? FreshWithout : Fresh))).ToList();
+        var wanted = networks.Where(n => !(_logos.Value.TryGetValue(n.Key, out var known) && (known.Url is null ? known.Round == Round && now - known.At < FreshWithout : now - known.At < Fresh))).ToList();
         if (wanted.Count == 0 || now < _retryAt)
         {
             return false;
@@ -62,15 +68,20 @@ public class LogoSource
 
     private async Task LookUpAsync(List<Network> wanted, PluginConfiguration config)
     {
+        var without = new ConcurrentBag<string>();
         try
         {
             using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
             await Parallel.ForEachAsync(wanted, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = limit.Token }, async (network, ct) =>
             {
-                var logo = network.TmdbNetwork is { } id
-                    ? await _seerr.LogoAsync(config, id, ct).ConfigureAwait(false)
-                    : await FromShowsAsync(network, config, ct).ConfigureAwait(false);
-                _logos.Value[network.Key] = new Logo(logo, DateTimeOffset.UtcNow);
+                var (url, icon, unsure) = await FindAsync(network, config, ct).ConfigureAwait(false);
+                // When something went wrong on the way, there may be a logo after all: it is tried again after an hour.
+                var at = url is null && unsure ? DateTimeOffset.UtcNow - FreshWithout + TimeSpan.FromHours(1) : DateTimeOffset.UtcNow;
+                _logos.Value[network.Key] = new Logo(url, at, icon, Round);
+                if (url is null && !unsure)
+                {
+                    without.Add(network.Name);
+                }
             }).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -88,22 +99,62 @@ public class LogoSource
         }
         finally
         {
+            if (!without.IsEmpty)
+            {
+                _logger.LogInformation("Network Pages found no logo for {Networks}. You can upload one on the settings page.", string.Join(", ", without.Order(StringComparer.OrdinalIgnoreCase)));
+            }
+
             Save();
             Volatile.Write(ref _running, 0);
         }
     }
 
-    private async Task<string?> FromShowsAsync(Network network, PluginConfiguration config, CancellationToken ct)
+    /// <summary>Looks in one place after the other: the network on TMDB, its shows, the streaming services' icons, and companies on TMDB.</summary>
+    private async Task<(string? Url, bool Icon, bool Unsure)> FindAsync(Network network, PluginConfiguration config, CancellationToken ct)
     {
-        foreach (var show in _networks.SampleShows(network))
+        var unsure = false;
+        async Task<string?> Try(Func<Task<string?>> look)
         {
-            if (await _seerr.NetworkOfShowAsync(config, show, network.Names, ct).ConfigureAwait(false) is { } found)
+            try
             {
-                return found.Logo;
+                return await look().ConfigureAwait(false);
+            }
+            catch (ReadableException ex) when (ex.Answer is 404 or 500)
+            {
+                // Seerr's answer for something TMDB doesn't have, and also for any trouble with TMDB.
+                unsure = true;
+                return null;
             }
         }
 
-        return null;
+        foreach (var id in network.LogoIds)
+        {
+            if (await Try(() => _seerr.LogoAsync(config, id, ct)).ConfigureAwait(false) is { } logo)
+            {
+                return (logo, false, false);
+            }
+        }
+
+        foreach (var show in _networks.SampleShows(network))
+        {
+            if (await Try(async () => (await _seerr.NetworkOfShowAsync(config, show, network.Names, ct).ConfigureAwait(false))?.Logo).ConfigureAwait(false) is { } logo)
+            {
+                return (logo, false, false);
+            }
+        }
+
+        var known = KnownNetwork.ByKey(network.Key);
+        foreach (var country in new[] { known?.Country ?? PageSource.Country(config), "US" }.Distinct())
+        {
+            if (await Try(() => _seerr.IconAsync(config, country, network.Names, ct)).ConfigureAwait(false) is { } icon)
+            {
+                return (icon, true, false);
+            }
+        }
+
+        // The same name can be another company elsewhere.
+        var company = await Try(() => _seerr.CompanyLogoAsync(config, network.Names, known is null ? null : known.Country ?? "US", ct)).ConfigureAwait(false);
+        return (company, false, unsure);
     }
 
     private ConcurrentDictionary<string, Logo> Load()

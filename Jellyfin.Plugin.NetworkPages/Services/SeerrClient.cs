@@ -16,7 +16,7 @@ public class SeerrClient
     private readonly IHttpClientFactory _httpFactory;
     private readonly SeerrSource _source;
     private readonly ConcurrentDictionary<string, (int? Id, DateTimeOffset Until)> _users = new();
-    private readonly ConcurrentDictionary<string, (List<(int Id, string Name)> List, DateTimeOffset Until)> _providers = new();
+    private readonly ConcurrentDictionary<string, (List<(int Id, string Name, string? Icon)> List, DateTimeOffset Until)> _providers = new();
     private readonly SemaphoreSlim _requestsLock = new(1, 1);
     private (string Address, DateTimeOffset Until, Dictionary<string, string> States) _requests = (string.Empty, default, new());
 
@@ -43,23 +43,76 @@ public class SeerrClient
     /// <summary>TMDB's id of a streaming service in a country, by name. Null when it isn't there.</summary>
     public async Task<int?> ProviderAsync(PluginConfiguration config, string country, IReadOnlyList<string> names, CancellationToken ct)
     {
+        var list = await ProvidersAsync(config, country, ct).ConfigureAwait(false);
+
+        // In the order of the names given: "Apple TV+" before the "Apple TV" shop.
+        foreach (var name in names)
+        {
+            var match = list.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (match.Id > 0)
+            {
+                return match.Id;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<List<(int Id, string Name, string? Icon)>> ProvidersAsync(PluginConfiguration config, string country, CancellationToken ct)
+    {
         var (url, _) = _source.Resolve(config);
         var key = $"{url}|{country}";
         if (!_providers.TryGetValue(key, out var known) || known.Until < DateTimeOffset.UtcNow)
         {
             using var client = Create(config);
             var list = await GetAsync(client, $"api/v1/watchproviders/tv?watchRegion={Uri.EscapeDataString(country)}", ct).ConfigureAwait(false) as JsonArray;
-            known = ((list ?? new()).Select(p => (Id: Number(p?["id"]) ?? 0, Name: Text(p?["name"]) ?? string.Empty)).Where(p => p.Id > 0).ToList(), DateTimeOffset.UtcNow.AddHours(24));
+            known = ((list ?? new()).Select(p => (Id: Number(p?["id"]) ?? 0, Name: Text(p?["name"]) ?? string.Empty, Icon: Path(p?["logoPath"]))).Where(p => p.Id > 0).ToList(), DateTimeOffset.UtcNow.AddHours(24));
             _providers[key] = known;
         }
 
-        // In the order of the names given: "Apple TV+" before the "Apple TV" shop.
+        return known.List;
+    }
+
+    /// <summary>The app icon of a streaming service with one of these names, in its own colours. Channels sold inside another service count too.</summary>
+    public async Task<string?> IconAsync(PluginConfiguration config, string country, IReadOnlyList<string> names, CancellationToken ct)
+    {
+        var list = (await ProvidersAsync(config, country, ct).ConfigureAwait(false)).Where(p => p.Icon is not null).ToList();
         foreach (var name in names)
         {
-            var match = known.List.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (match.Id > 0)
+            var found = list.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (found.Icon is null)
             {
-                return match.Id;
+                found = list.FirstOrDefault(p => InsideAnother.Any(shop => p.Name.Equals($"{name} {shop}", StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (found.Icon is not null)
+            {
+                return Images + "w300" + found.Icon;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>What a channel's name ends with when it's sold inside another service.</summary>
+    private static readonly string[] InsideAnother = { "Amazon Channel", "Apple TV Channel", "Apple TV channel", "Roku Premium Channel" };
+
+    /// <summary>The logo of a company on TMDB with exactly one of these names and from this country (null = any), in white. Many channels are listed there too.</summary>
+    public async Task<string?> CompanyLogoAsync(PluginConfiguration config, IReadOnlyList<string> names, string? country, CancellationToken ct)
+    {
+        using var client = Create(config);
+        foreach (var name in names.Take(4))
+        {
+            // Seerr passes TMDB's own answer on.
+            var found = await GetAsync(client, $"api/v1/search/company?query={Uri.EscapeDataString(name)}&page=1", ct).ConfigureAwait(false);
+            foreach (var company in found?["results"] as JsonArray ?? new())
+            {
+                if (name.Equals(Text(company?["name"]), StringComparison.OrdinalIgnoreCase)
+                    && (country is null || country.Equals(Text(company!["origin_country"]), StringComparison.OrdinalIgnoreCase))
+                    && Logo(company!["logo_path"]) is { } logo)
+                {
+                    return logo;
+                }
             }
         }
 
@@ -359,9 +412,13 @@ public class SeerrClient
 
     /// <summary>TMDB can recolour logos. This is the white Seerr itself uses, and the only one asked for: browsers make it dark where needed.</summary>
     private static string? Logo(JsonNode? path)
-        => Text(path) is { Length: > 1 } p && p[0] == '/' && p.Skip(1).All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_')
+        => Path(path) is { } p
             ? Images + "w780_filter(duotone,ffffff,bababa)" + (p.EndsWith(".svg", StringComparison.OrdinalIgnoreCase) ? p[..^4] + ".png" : p)
             : null;
+
+    /// <summary>A picture's path on TMDB, if it looks like one.</summary>
+    private static string? Path(JsonNode? path)
+        => Text(path) is { Length: > 1 } p && p[0] == '/' && p.Skip(1).All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') ? p : null;
 
     private static string? Image(JsonNode? path, string size)
         => Text(path) is { Length: > 1 } p && p[0] == '/' ? Images + size + p : null;
@@ -427,7 +484,7 @@ public class SeerrClient
                 HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "Seerr refused the API key.",
                 HttpStatusCode.NotFound => "Seerr wasn't found at that address, or doesn't know this title.",
                 _ => $"Seerr answered {(int)response.StatusCode}."
-            });
+            }, answer: (int)response.StatusCode);
         }
 
         return await ReadAsync(response, ct).ConfigureAwait(false);
