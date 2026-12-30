@@ -1,5 +1,5 @@
 /*
- * Network Pages: a page for each TV network and streaming platform, one with all of them, and links in the side menu.
+ * Network Pages: a page for each TV network and streaming platform, one with all of them, and links in the left menu.
  *
  * The pages live at Jellyfin's own list address with a "network" added (#/list?studioId=...&network=netflix). Jellyfin opens
  * its list there, this script hides that and draws the page on top, so the back button and the header keep working, and
@@ -142,7 +142,7 @@
         return face;
     }
 
-    // For the side menu, where a logo would be too small to read.
+    // For the left menu, where a logo would be too small to read.
     function smallPicture(network, cls) {
         var own = network.logo ? logoUrl(network.logo) : letters(network);
         var img = h('img', { 'class': cls, alt: '', src: own });
@@ -663,7 +663,7 @@
         if (root) { root.hidden = true; root.replaceChildren(); }
     }
 
-    // ---- Side menu ----
+    // ---- Left menu ----
 
     var SECTION = 'data-np-menu';
 
