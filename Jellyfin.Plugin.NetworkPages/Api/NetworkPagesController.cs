@@ -89,8 +89,44 @@ public class NetworkPagesController : ControllerBase
             menuCount = Math.Clamp(config.MenuCount, 0, 50),
             look = config.Look == "theme" ? "theme" : "network",
             cards = config.Cards == "wide" ? "wide" : "poster",
+            allFeatured = config.AllFeatured,
             moreLogos = _logos.Update(networks, config),
             networks = networks.Select(n => new { key = n.Key, name = n.Name, colour = n.Colour, logo = OwnLogo(n) ? n.Logo : null, art = OwnLogo(n) ? null : _logos.Find(n), icon = OwnLogo(n) ? null : _logos.Icon(n), thumb = OwnLogo(n) ? null : n.Logo, shows = n.Shows, movies = n.Movies, studioIds = n.StudioIds.Select(i => i.ToString("N")) })
+        });
+    }
+
+    /// <summary>Titles from all networks, for the top of the page with all of them.</summary>
+    [HttpGet("Featured")]
+    [Authorize]
+    public async Task<IActionResult> AllFeatured(CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var config = Config;
+        if (!config.Enabled || !config.AllFeatured || Me is not { } me)
+        {
+            return NotFound();
+        }
+
+        var networks = _networks.ForUser(me, config);
+        var (rows, more) = await _pages.AllAsync(networks, 5, config, ct).ConfigureAwait(false);
+        if (ct.IsCancellationRequested)
+        {
+            return new EmptyResult();
+        }
+
+        var showMissing = config.ShowMissing && !LibraryMatcher.IsRestricted(me);
+        var featured = rows.ToDictionary(r => r.Key, r => r.Value.Featured);
+        var shown = await MatchAsync(me, featured.Values.SelectMany(t => t).DistinctBy(t => (t.Type, t.Id)).ToList(), showMissing, config, ct).ConfigureAwait(false);
+        var chosen = PageSource.Mix(networks.Select(n => n.Key).ToList(), featured, t => shown(t) is not null, PageSource.Today.DayNumber);
+        var from = chosen.Select(c => rows[c.Network]).ToList();
+        return Ok(new
+        {
+            titles = chosen.Select(c => new { network = c.Network, title = shown(c.Title) }),
+            more,
+            // For the credits below the page.
+            newSource = from.Any(r => r.NewSource == "streaming" || r.PopularSource == "streaming") ? "streaming" : "none",
+            popularSource = from.Any(r => r.NewSource == "tmdb" || r.PopularSource == "tmdb") ? "tmdb" : "none",
+            canRequest = config.AllowRequests && showMissing && _seerr.IsSet(config)
         });
     }
 

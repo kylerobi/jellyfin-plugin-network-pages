@@ -187,6 +187,11 @@
                         <option value="wide">Wide pictures</option>
                     </select>
                 </div>
+                <label class="checkboxContainer">
+                    <input is="emby-checkbox" type="checkbox" id="AllFeatured" />
+                    <span>Show featured titles on the All Networks page</span>
+                </label>
+                <div class="fieldDescription">One title each from up to ten networks. Every day it's the turn of others.</div>
                 </section>
                 <section class="npc-card" id="npcHome" hidden>
                 <h2>Home screen</h2>
@@ -353,7 +358,7 @@
         (function () {
             var pluginId = 'c22e8b9d-6165-4acf-9e3e-a814915ccba3';
             var page = document.querySelector('#NetworkPagesConfig');
-            var CHECKS = ['Enabled', 'ShowKnown', 'ShowMissing', 'AllowRequests', 'ShowInMenu', 'MenuNested', 'ReplaceKefinTweaksRows', 'ReplaceJellyfinEnhancedRows'];
+            var CHECKS = ['Enabled', 'ShowKnown', 'ShowMissing', 'AllowRequests', 'ShowInMenu', 'MenuNested', 'AllFeatured', 'ReplaceKefinTweaksRows', 'ReplaceJellyfinEnhancedRows'];
             var TEXTS = ['StreamingApiKey', 'SeerrUrl', 'SeerrApiKey', 'Country', 'Look', 'Cards', 'MenuTitle', 'SeerrSourcePluginId'];
             var NUMBERS = { StreamingMonthlyLimit: 1000, MenuCount: 5, MinShows: 3 };
             var ROWS = { featured: 'Featured', 'new': 'New', popular: 'Popular', library: 'In your library' };

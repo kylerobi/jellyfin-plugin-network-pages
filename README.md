@@ -5,6 +5,7 @@ A Jellyfin plugin that gives each TV network and streaming platform its own page
 - **Left menu:** one item that opens to show all networks and the five most popular ones (or a list below a heading). You choose how many and in which order.
 - **Header:** a tab next to Home and Favorites that shows all networks, through [Tabs and Menus](https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus) or [Custom Tabs](https://github.com/IAmParadox27/jellyfin-plugin-custom-tabs). Off until you turn it on.
 - **A page for each network:** what's featured, new and popular there, then everything you have from it. A bar at the top switches to another network.
+- **All networks on one page:** with a header of featured titles from up to ten networks, one of each. Every day it's the turn of other networks and titles.
 - **Every section opens:** Featured, New, Popular and your library each have a page of their own with more titles. Filter them by shows or movies, category, period and whether you have them, and sort them.
 - **Categories:** Comedy, Drama, Horror and more on each page, sorted by popularity, date or rating.
 - **Requests:** titles you don't have are marked with a plus. Pick one to read about it and request it (movies, or the seasons you choose) through Seerr, without leaving the page.
@@ -74,7 +75,7 @@ Open Home Screen Sections in the Dashboard, turn on **Networks** under **Section
 | Popular | The platform's own top list (Netflix, Prime Video, Disney+, Apple TV+, HBO Max, Crunchyroll) | Most popular on TMDB for that platform or network | Best rated in your library |
 | Featured | The biggest of the new and popular titles | The same | Picked from your library |
 
-No platform publishes what it features on its own front page, so **Featured** is a pick from the other two rows.
+No platform publishes what it features on its own front page, so **Featured** is a pick from the other two rows. The header of the All Networks page takes its titles from there. For it, networks nobody opened lately are fetched in the background, within the monthly limit. You can turn it off under **Pages**.
 
 A section's own page goes further than its row. **New** has everything the platform added in the last month, or anything by release date. **Popular** and **Featured** start with the same list as the row and go on with TMDB's most popular titles there (for Featured, from the last two years).
 

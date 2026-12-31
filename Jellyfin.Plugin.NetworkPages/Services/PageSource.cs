@@ -48,6 +48,9 @@ public class PageSource
     private readonly ConcurrentDictionary<string, AddedTitles> _added = new();
     private readonly ConcurrentDictionary<string, Lazy<Task<AddedTitles?>>> _adding = new();
 
+    /// <summary>1 while the titles of all networks are being fetched.</summary>
+    private int _gathering;
+
     public PageSource(SeerrClient seerr, StreamingApi streaming, NetworkList networks, ILogger<PageSource> logger)
     {
         _seerr = seerr;
@@ -108,11 +111,24 @@ public class PageSource
     /// <summary>A network's rows. Waits only when there is nothing to show yet.</summary>
     public async Task<PageRows> GetAsync(Network network, int streamingNetworks, PluginConfiguration config, CancellationToken ct)
     {
+        var (known, fetch) = Look(network, streamingNetworks, config);
+        if (fetch is null)
+        {
+            return known ?? new PageRows();
+        }
+
+        var running = fetch();
+        return known ?? await running.WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>What there is of a network, and how to get it anew when that is due.</summary>
+    private (PageRows? Known, Func<Task<PageRows>>? Fetch) Look(Network network, int streamingNetworks, PluginConfiguration config)
+    {
         var streaming = network.Service is not null && StreamingApi.IsSet(config);
         var seerr = _seerr.IsSet(config);
         if (!streaming && !seerr)
         {
-            return new PageRows();
+            return (null, null);
         }
 
         var key = $"{network.Key}|{Country(config)}|{(streaming ? "s" : string.Empty)}{(seerr ? "t" : string.Empty)}|genres";
@@ -121,17 +137,109 @@ public class PageSource
         var failedLately = _retryAt.TryGetValue(key, out var at) && DateTimeOffset.UtcNow < at;
         if (known is not null && (failedLately || DateTimeOffset.UtcNow - known.At < lifetime))
         {
-            return known;
+            _pages.TryAdd(key, known);
+            return (known, null);
         }
 
         if (failedLately)
         {
-            return new PageRows();
+            return (null, null);
         }
 
         // One fetch per network at a time, however many people open the page. It isn't tied to any one of them.
-        var fetch = _running.GetOrAdd(key, _ => new Lazy<Task<PageRows>>(() => Task.Run(() => FetchAsync(key, network, streaming, seerr, known, config)))).Value;
-        return known ?? await fetch.WaitAsync(ct).ConfigureAwait(false);
+        return (known, () => _running.GetOrAdd(key, _ => new Lazy<Task<PageRows>>(() => Task.Run(() => FetchAsync(key, network, streaming, seerr, known, config)))).Value);
+    }
+
+    /// <summary>
+    /// The rows of many networks, for the top of the page with all of them. Networks that weren't opened lately are fetched in the
+    /// background, a few at a time. Waits a moment for that only while there are fewer than "enough" networks to show.
+    /// </summary>
+    /// <returns>The rows there are, by network, and whether more are on their way.</returns>
+    public async Task<(Dictionary<string, PageRows> Rows, bool More)> AllAsync(IReadOnlyList<Network> networks, int enough, PluginConfiguration config, CancellationToken ct)
+    {
+        var streamingNetworks = networks.Count(n => n.Service is not null);
+        Dictionary<string, PageRows> Known() => networks.Select(n => (n.Key, Look(n, streamingNetworks, config).Known))
+            .Where(n => n.Known?.Featured.Count > 0).ToDictionary(n => n.Key, n => n.Known!);
+
+        var due = networks.Any(n => Look(n, streamingNetworks, config).Fetch is not null);
+        if (due && Interlocked.CompareExchange(ref _gathering, 1, 0) == 0)
+        {
+            _ = Task.Run(() => GatherAsync(networks, streamingNetworks, config), CancellationToken.None);
+        }
+
+        var rows = Known();
+        for (var waited = 0; rows.Count < enough && Volatile.Read(ref _gathering) == 1 && waited < 16 && !ct.IsCancellationRequested; waited++)
+        {
+            // Leaving the page in the meantime is nothing to report.
+            await Task.Delay(250, ct).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            rows = Known();
+        }
+
+        return (rows, Volatile.Read(ref _gathering) == 1);
+    }
+
+    private async Task GatherAsync(IReadOnlyList<Network> networks, int streamingNetworks, PluginConfiguration config)
+    {
+        try
+        {
+            await Parallel.ForEachAsync(networks, new ParallelOptions { MaxDegreeOfParallelism = 3 }, async (network, _) =>
+            {
+                // Someone who opens a network's own page comes first when the month's requests are getting few.
+                if (network.Service is not null && StreamingApi.IsSet(config) && !_streaming.CanSpare(config, RequestsPerRefresh))
+                {
+                    return;
+                }
+
+                if (Look(network, streamingNetworks, config).Fetch is { } fetch)
+                {
+                    await fetch().ConfigureAwait(false);
+                }
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Network Pages couldn't get the titles of all networks");
+        }
+        finally
+        {
+            Volatile.Write(ref _gathering, 0);
+        }
+    }
+
+    /// <summary>
+    /// Titles from many networks, one of each: in turn one of the first ten networks and one of the others. Every day it's the turn of
+    /// other networks and other titles, so that all of them come by.
+    /// </summary>
+    /// <param name="usable">Whether someone may see a title.</param>
+    public static List<(string Network, Title Title)> Mix(IReadOnlyList<string> networks, IReadOnlyDictionary<string, List<Title>> featured, Func<Title, bool> usable, int day, int count = 10)
+    {
+        const int First = 10;
+        var there = networks.Where(n => featured.TryGetValue(n, out var titles) && titles.Any(usable)).ToList();
+        // With every round of the networks, the next title of each.
+        IEnumerable<(string Network, int Round)> Turned(List<string> list, int step) => list.Select((_, i) =>
+        {
+            var place = ((long)day * Math.Min(step, list.Count)) + i;
+            return (list[(int)(place % list.Count)], (int)(place / list.Count));
+        });
+        var order = new Queue<(string Network, int Round)>[] { new(Turned(there.Take(First).ToList(), count / 2)), new(Turned(there.Skip(First).ToList(), count / 2)) };
+        var seen = new HashSet<(string, int)>();
+        var chosen = new List<(string, Title)>();
+        for (var turn = 0; chosen.Count < count && order.Any(q => q.Count > 0); turn++)
+        {
+            if (!order[turn % 2].TryDequeue(out var next))
+            {
+                continue;
+            }
+
+            var (network, round) = next;
+            var titles = featured[network].Where(usable).ToList();
+            if (Enumerable.Range(0, titles.Count).Select(i => titles[(round + i) % titles.Count]).FirstOrDefault(t => seen.Add((t.Type, t.Id))) is { } title)
+            {
+                chosen.Add((network, title));
+            }
+        }
+
+        return chosen;
     }
 
     /// <summary>Forgets every stored page, so each is fetched again when it is next opened.</summary>
