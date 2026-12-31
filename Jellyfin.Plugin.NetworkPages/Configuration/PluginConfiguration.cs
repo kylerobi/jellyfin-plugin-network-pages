@@ -46,6 +46,9 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>"network": each page is tinted in its network's colour. "theme": the page keeps the theme's colours.</summary>
     public string Look { get; set; } = "network";
 
+    /// <summary>Show featured titles of all networks at the top of the page with all networks.</summary>
+    public bool AllFeatured { get; set; } = true;
+
     /// <summary>Shape of the titles in the rows: "poster" or "wide".</summary>
     public string Cards { get; set; } = "poster";
 

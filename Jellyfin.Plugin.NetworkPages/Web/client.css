@@ -9,7 +9,7 @@ html.np-open .skinHeader .pageTitle { visibility: hidden; }
 #np *, .networkPagesTab *, .np-dialog * { box-sizing: border-box; }
 #np.np-tinted::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
     background: radial-gradient(120% 42rem at 50% 0, color-mix(in srgb, var(--np-c) 38%, transparent), transparent 75%); }
-#np button, .np-dialog button { font: inherit; color: inherit; cursor: pointer; }
+.networkPagesTab button, #np button, .np-dialog button { font: inherit; color: inherit; cursor: pointer; }
 #np a, .networkPagesTab a, .np-dialog a { color: inherit; text-decoration: none; }
 #np :focus-visible, .networkPagesTab :focus-visible, .np-dialog :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
@@ -32,7 +32,7 @@ html.np-open .skinHeader .pageTitle { visibility: hidden; }
 .np-mini { position: relative; flex: none; height: 2em; width: 3.4em; border-radius: 1em; overflow: hidden; background: var(--np-c); display: grid; place-items: center; }
 #np .np-pick[aria-current] .np-mini { box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
 .np-mini img { width: 100%; height: 100%; border-radius: 0; }
-#np .np-mini img.np-app { width: 1.55em; height: 1.55em; border-radius: 22%; }
+.networkPagesTab .np-mini img.np-app, #np .np-mini img.np-app { width: 1.55em; height: 1.55em; border-radius: 22%; }
 .np-mini img.np-art, .np-mini img.np-own { object-fit: contain; padding: .35em .5em; }
 .np-cats { padding-top: .1em; }
 #np .np-cats .np-tab { flex: none; display: flex; align-items: center; white-space: nowrap; }
@@ -50,11 +50,19 @@ img.np-dark { filter: invert(1); }
 .np-words h2 { margin: 0 0 .25em; font-size: clamp(1.6em, 3.4vw, 2.9em); line-height: 1.1; font-weight: 700; text-wrap: balance; }
 .np-meta { opacity: .85; margin: 0 0 .7em; }
 .np-words p.np-about { margin: 0 0 1.1em; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-#np .np-main, .np-dialog .np-main { display: inline-flex; align-items: center; gap: .45em; min-height: 2.8em; padding: 0 1.5em; border: 0; border-radius: 2em; background: var(--np-c); color: var(--np-on, #fff); font-weight: 600; }
-#np .np-main:hover, .np-dialog .np-main:hover { filter: brightness(1.12); }
+.networkPagesTab .np-main, #np .np-main, .np-dialog .np-main { display: inline-flex; align-items: center; gap: .45em; min-height: 2.8em; padding: 0 1.5em; border: 0; border-radius: 2em; background: var(--np-c); color: var(--np-on, #fff); font-weight: 600; }
+.networkPagesTab .np-main:hover, #np .np-main:hover, .np-dialog .np-main:hover { filter: brightness(1.12); }
 .np-dialog .np-main:disabled { opacity: .45; cursor: default; filter: none; }
+/* Whose title it is, on the page with all networks */
+#np .np-from, .networkPagesTab .np-from { display: inline-flex; align-items: center; gap: .6em; margin-bottom: .9em; padding: .3em 1em .3em .35em; border-radius: 2em; background: rgba(0,0,0,.55); font-weight: 600; }
+#np .np-from:hover, .networkPagesTab .np-from:hover { background: rgba(0,0,0,.85); }
+.np-from img { display: block; object-fit: cover; }
+.np-top-all { margin-bottom: 1.6em; }
+.np-top-all:empty { display: none; }
+.np-empty { background: rgba(255,255,255,.06); animation: np-breathe 1.6s ease-in-out infinite alternate; }
+@keyframes np-breathe { to { opacity: .5; } }
 .np-dots { position: absolute; z-index: 2; right: 1.4em; bottom: 1em; display: flex; }
-#np .np-dots button { width: 1.6em; height: 1.6em; padding: 0; border: 0; background: none; display: grid; place-items: center; }
+.networkPagesTab .np-dots button, #np .np-dots button { width: 1.6em; height: 1.6em; padding: 0; border: 0; background: none; display: grid; place-items: center; }
 .np-dots button::before { content: ""; width: .6em; height: .6em; border-radius: 1em; background: rgba(255,255,255,.45); transition: width .2s; }
 .np-dots button[aria-current]::before { width: 1.3em; background: #fff; }
 
