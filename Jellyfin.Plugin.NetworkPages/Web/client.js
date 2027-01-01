@@ -338,9 +338,90 @@
                 if (!document.hidden && box.offsetWidth && !dialog && !box.matches(':hover') && !box.contains(document.activeElement)) go((now + 1) % slides.length);
             }, 8000);
         }
+        if (slides.length > 1) swipe(box, slides, function () { return now; }, go, function () { clearInterval(timer); }, start);
         go(0);
         start();
         return box;
+    }
+
+    // Swiping through the slides with a finger or a pen: the next one comes along with it. Scrolling up and down stays the browser's
+    // (touch-action in client.css).
+    function swipe(box, slides, now, go, stop, start) {
+        var at = null, swiped = false, settling = null;
+        function put(slide, x) { slide.style.transform = x === null ? '' : 'translateX(' + x + 'px)'; }
+        function place(dx, width) {
+            var side = dx < 0 ? 1 : -1;
+            var rtl = getComputedStyle(box).direction === 'rtl';
+            var to = (now() + (rtl ? -side : side) + slides.length) % slides.length;
+            if (at.to !== to) {
+                if (at.to !== undefined) { slides[at.to].classList.remove('np-next'); put(slides[at.to], null); }
+                at.to = to;
+                slides[to].classList.add('np-next');
+                slides[to].load();
+            }
+            at.side = side;
+            put(slides[now()], dx);
+            put(slides[to], dx + side * width);
+        }
+        function end(e) {
+            if (!at || e.pointerId !== at.id) return;
+            if (!at.active) { at = null; return; }
+            if (at.to === undefined) { at = null; box.classList.remove('np-drag'); start(); return; }
+            var width = box.clientWidth, dx = at.dx, speed = at.speed;
+            // Far enough, or a quick flick the same way.
+            var on = e.type === 'pointerup' && (e.timeStamp - at.time < 80 && Math.abs(speed) > .3 ? speed * dx > 0 : Math.abs(dx) > width * .25);
+            var from = now(), to = at.to, side = at.side;
+            at = null;
+            box.classList.add('np-settle');
+            put(slides[from], on ? -side * width : 0);
+            put(slides[to], on ? 0 : side * width);
+            settling = function () {
+                clearTimeout(wait);
+                settling = null;
+                box.classList.remove('np-settle');
+                if (on) go(to);
+                put(slides[from], null);
+                put(slides[to], null);
+                slides[to].classList.remove('np-next');
+                void box.offsetWidth;
+                // Only now, or the slides would fade as well.
+                box.classList.remove('np-drag');
+                start();
+            };
+            var wait = setTimeout(settling, 260);
+        }
+        box.addEventListener('pointerdown', function (e) {
+            if (e.pointerType === 'mouse' || !e.isPrimary) return;
+            swiped = false;
+            if (settling) settling();
+            at = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientX, time: e.timeStamp, speed: 0 };
+        });
+        box.addEventListener('pointermove', function (e) {
+            if (!at || e.pointerId !== at.id) return;
+            var dx = e.clientX - at.x;
+            if (!at.active) {
+                var dy = Math.abs(e.clientY - at.y);
+                if (Math.abs(dx) < 8 && dy < 8) return;
+                if (dy >= Math.abs(dx)) { at = null; return; }
+                at.active = swiped = true;
+                at.x = e.clientX;
+                dx = 0;
+                stop();
+                box.classList.add('np-drag');
+                try { box.setPointerCapture(e.pointerId); } catch (x) { /* already lifted */ }
+            }
+            if (e.timeStamp > at.time) at.speed = (e.clientX - at.last) / (e.timeStamp - at.time);
+            at.last = e.clientX;
+            at.time = e.timeStamp;
+            at.dx = dx;
+            if (dx || at.to !== undefined) place(dx, box.clientWidth);
+        });
+        box.addEventListener('pointerup', end);
+        box.addEventListener('pointercancel', end);
+        // A swipe that started on a button doesn't press it.
+        box.addEventListener('click', function (e) { if (swiped && e.detail) { swiped = false; e.preventDefault(); e.stopPropagation(); } }, true);
+        // In the header's tab, Jellyfin itself goes to the next tab on a swipe.
+        ['touchstart', 'touchmove', 'touchend'].forEach(function (name) { box.addEventListener(name, function (e) { e.stopPropagation(); }, { passive: true }); });
     }
 
     function library(network, category, href) {
