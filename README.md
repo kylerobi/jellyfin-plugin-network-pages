@@ -4,7 +4,7 @@ A Jellyfin plugin that gives each TV network and streaming platform its own page
 
 - **Left menu:** one item that opens to show all networks and the five most popular ones (or a list below a heading). You choose how many and in which order.
 - **Header:** a tab next to Home and Favorites that shows all networks, through [Tabs and Menus](https://github.com/kylerobi/jellyfin-plugin-tabs-and-menus) or [Custom Tabs](https://github.com/IAmParadox27/jellyfin-plugin-custom-tabs). Off until you turn it on.
-- **A page for each network:** what's featured, new and popular there, then everything you have from it. A bar at the top switches to another network.
+- **A page for each network:** what's featured (swipe through it on a phone or tablet), new and popular there, then everything you have from it. A bar at the top switches to another network.
 - **All networks on one page:** with a header of featured titles from up to ten networks, one of each. Every day it's the turn of other networks and titles.
 - **Every section opens:** Featured, New, Popular and your library each have a page of their own with more titles. Filter them by shows or movies, category, period and whether you have them, and sort them.
 - **Categories:** Comedy, Drama, Horror and more on each page, sorted by popularity, date or rating.
